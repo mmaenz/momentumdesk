@@ -1,0 +1,141 @@
+name: momentumdesk
+
+# every service: logs rotate (2 × 5 MB) instead of growing without end
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "2"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # sized for one household: few connections, small caches (the whole database is a few hundred MB at most)
+    command: >-
+      postgres -c max_connections=20 -c shared_buffers=32MB -c work_mem=2MB -c maintenance_work_mem=32MB
+      -c effective_cache_size=128MB -c max_wal_size=256MB -c min_wal_size=64MB
+    mem_limit: ${DB_MEMORY:-256m}
+    logging: *logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-momentum}
+      POSTGRES_USER: ${POSTGRES_USER:-momentum}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./setup.sh (or setup.cmd) first}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    # BACKEND_BUILD (.env or shell) = target in backend/Dockerfile: native (default) = release build, GraalVM native
+    # image (slow build, instant start, less memory); jvm = test build, the jar on a GraalVM JDK (quick build)
+    build:
+      context: ./backend
+      target: ${BACKEND_BUILD:-native}
+    image: momentumdesk-backend:${BACKEND_BUILD:-native}
+    restart: unless-stopped
+    # native: heap capped at 160 MB in the binary; jvm: -Xmx192m via JAVA_OPTS (backend/Dockerfile)
+    mem_limit: ${BACKEND_MEMORY:-512m}
+    # the busiest log: rotated at 10 MB, older files gzip-compressed by Docker (current file + 4 .gz kept)
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+        compress: "true"
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-momentum}
+      DB_USER: ${POSTGRES_USER:-momentum}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?run ./setup.sh (or setup.cmd) first}
+      # master key as a Docker secret file, not an environment variable (those show up in `docker inspect`)
+      CREDENTIALS_KEY_FILE: /run/secrets/credentials_key
+      IBKR_GATEWAY_MANAGER_URL: http://gateway-manager:8090
+      IBKR_GATEWAY_MANAGER_TOKEN_FILE: /run/secrets/gateway_manager_token
+      IBKR_LOGIN_PORT: ${IBKR_LOGIN_PORT:-4218}
+      TZ: America/New_York
+    secrets:
+      - credentials_key
+      - gateway_manager_token
+    networks:
+      - default
+      - ibkr
+    # lets a "Local AI" provider reach Ollama / LM Studio running on the Docker host
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ingress:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *logging
+    ports:
+      # only this computer by default; HTTP_BIND=0.0.0.0 opens it to your network (then use TLS, see docs/operations.md)
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-4217}:80"
+      # IBKR login page of each user's own gateway (HTTPS, self-signed unless you mount a certificate)
+      - "${HTTP_BIND:-127.0.0.1}:${IBKR_LOGIN_PORT:-4218}:443"
+    environment:
+      # extra names / IPs for the self-signed login certificate, e.g. "nas.local 192.168.1.20"
+      IBKR_LOGIN_HOSTS: ${IBKR_LOGIN_HOSTS:-}
+    volumes:
+      - ibkr-login-tls:/etc/nginx/ibkr-tls
+    networks:
+      - default
+      - ibkr
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Starts/stops one IBKR gateway container per signed-in user. The only service with the Docker socket: it accepts
+  # nothing but "start/stop the gateway of user N" from the backend (token), and has no published port.
+  gateway-manager:
+    build: ./docker/gateway-manager
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *logging
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      GATEWAY_IMAGE: momentumdesk-ibkr-gateway:latest
+      GATEWAY_NETWORK: momentumdesk_ibkr
+      GATEWAY_MEMORY_MB: ${IBKR_GATEWAY_MEMORY_MB:-384}
+      GATEWAY_MANAGER_TOKEN_FILE: /run/secrets/gateway_manager_token
+    secrets:
+      - gateway_manager_token
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  # Image only (0 replicas): the gateway-manager runs one container of it per user, on the "ibkr" network, without
+  # published ports. `docker compose build` builds it.
+  ibkr-gateway:
+    build: ./docker/ibkr-gateway
+    image: momentumdesk-ibkr-gateway:latest
+    deploy:
+      replicas: 0
+
+networks:
+  default:
+  # the users' gateways; backend and nginx reach them by name (momentumdesk-ibkr-<user id>)
+  ibkr:
+    name: momentumdesk_ibkr
+
+secrets:
+  # created by setup.sh / setup.ps1 (folder mode 700); back up credentials_key: it decrypts all stored keys
+  credentials_key:
+    file: ./secrets/credentials_key
+  gateway_manager_token:
+    file: ./secrets/gateway_manager_token
+
+volumes:
+  pgdata:
+  ibkr-login-tls:

@@ -1,0 +1,5 @@
+target
+# local Maven wrapper (not in the repository; the image downloads Maven itself)
+mvnw
+mvnw.cmd
+.mvn

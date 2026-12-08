@@ -1,0 +1,39 @@
+# secrets: never commit (setup.sh creates them per installation)
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# database dumps, logs
+*.dump
+*.sql.gz
+*.log
+
+# Maven wrapper: not in the repository (the backend Dockerfile downloads Maven; locally use an installed mvn)
+backend/mvnw
+backend/mvnw.cmd
+backend/.mvn/
+
+# build output, dependencies, binaries
+*.jar
+*.class
+*.war
+*.zip
+*.tar.gz
+dist/
+node_modules/
+backend/target
+frontend/node_modules
+frontend/.svelte-kit
+frontend/build
+
+# editors, OS, local tools
+.DS_Store
+.idea/
+.vscode/
+.claude/

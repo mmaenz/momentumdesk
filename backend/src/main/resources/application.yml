@@ -1,0 +1,144 @@
+micronaut:
+  application:
+    name: momentum-desk
+  server:
+    # internal only: browsers use nginx (HTTP_PORT, default 4217)
+    port: 8080
+    max-request-size: 2MB
+  serde:
+    write-dates-as-timestamps: false
+    serialization:
+      # the UI expects every field, including nulls and empty lists
+      inclusion: ALWAYS
+  security:
+    authentication: bearer
+    intercept-url-map:
+      - pattern: /ws
+        access:
+          - isAnonymous()
+      - pattern: /health/**
+        access:
+          - isAnonymous()
+    token:
+      jwt:
+        signatures:
+          secret:
+            generator:
+              # at least 32 characters; setup.sh / setup.ps1 generate one into .env
+              secret: ${JWT_SECRET}
+      generator:
+        access-token:
+          expiration: ${JWT_TTL_SECONDS:43200}
+
+endpoints:
+  health:
+    enabled: true
+    sensitive: false
+    details-visible: AUTHENTICATED
+
+datasources:
+  default:
+    url: ${DB_URL:`jdbc:postgresql://localhost:5432/momentum`}
+    username: ${DB_USER:momentum}
+    # no default: docker-compose.yml passes the generated POSTGRES_PASSWORD; for local development set DB_PASSWORD
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    db-type: postgres
+    dialect: POSTGRES
+    # a family instance never needs more; PostgreSQL is limited to 20 connections (docker-compose.yml)
+    maximum-pool-size: ${DB_POOL_SIZE:5}
+    minimum-idle: 1
+
+flyway:
+  datasources:
+    default:
+      enabled: true
+
+app:
+  crypto:
+    # Master key: base64 of 32 random bytes (AES-256-GCM for stored API keys and the users' wrapped broker-key keys).
+    # Preferably a Docker secret file (CREDENTIALS_KEY_FILE); CREDENTIALS_KEY in the environment still works.
+    key-file: ${CREDENTIALS_KEY_FILE:}
+    key: ${CREDENTIALS_KEY:}
+    # Key rotation: the old key, so values sealed with it can be read and are re-sealed with the new one at startup.
+    previous-key-file: ${CREDENTIALS_KEY_PREVIOUS_FILE:}
+    previous-key: ${CREDENTIALS_KEY_PREVIOUS:}
+
+  session:
+    # no open app window for this long = signed out: broker keys are locked and the IBKR gateway is stopped
+    idle-grace: ${SESSION_IDLE_GRACE:3m}
+
+  market:
+    # Free Alpaca account keys: market data, screener, news and the realtime stream.
+    alpaca-key: ${ALPACA_DATA_KEY:}
+    alpaca-secret: ${ALPACA_DATA_SECRET:}
+    data-url: ${ALPACA_DATA_URL:`https://data.alpaca.markets`}
+    # Free plan: v2/iex. Paid SIP plan: v2/sip
+    stream-url: ${ALPACA_STREAM_URL:`wss://stream.data.alpaca.markets/v2/iex`}
+    # realtime news (news/source/AlpacaNewsStream.java); falls back to polling if Alpaca refuses a second connection
+    news-stream-url: ${ALPACA_NEWS_STREAM_URL:`wss://stream.data.alpaca.markets/v1beta1/news`}
+    # iex (free, realtime, partial volume) | delayed_sip (free, 15 min delayed) | sip (paid)
+    snapshot-feed: ${ALPACA_SNAPSHOT_FEED:iex}
+    # Historical daily bars for average volume; free plans may query SIP data older than 15 minutes.
+    history-feed: ${ALPACA_HISTORY_FEED:sip}
+    stream-symbol-limit: ${ALPACA_STREAM_SYMBOL_LIMIT:30}
+
+  scanner:
+    interval: ${SCANNER_INTERVAL:15s}
+    candidate-limit: ${SCANNER_CANDIDATE_LIMIT:100}
+
+  fundamentals:
+    # The SEC requires a descriptive User-Agent with a contact address: "AppName contact@yourdomain"
+    sec-user-agent: ${SEC_USER_AGENT:MomentumDesk admin@example.com}
+    fmp-key: ${FMP_API_KEY:}
+    finnhub-key: ${FINNHUB_API_KEY:}
+    cache-days: 7
+
+  news:
+    # Sources are adapters (news/source/*Adapter.java), each with its own poll interval; enable or disable them
+    # under News → Sources (admin).
+    retention-days: 14
+
+  recorder:
+    # prices of symbols with a press release rated neutral or better (PriceRecorder)
+    enabled: ${PRICE_RECORDER_ENABLED:true}
+    # defaults; an admin can change both under Profile → Price recording (1Min | 5Min | 15Min; 1-720 hours)
+    timeframe: ${PRICE_RECORDER_TIMEFRAME:5Min}
+    retention-hours: ${PRICE_RECORDER_RETENTION_HOURS:100}
+    # how long after the release prices are recorded, and from how long before it
+    hours: ${PRICE_RECORDER_HOURS:96}
+    minutes-before: ${PRICE_RECORDER_MINUTES_BEFORE:120}
+
+  ai:
+    # Unrated news up to this many hours old is still rated (newest first, so a backlog after downtime follows the fresh
+    # items, within each user's daily limits); at most news.retention-days
+    rating-backlog-hours: ${AI_RATING_BACKLOG_HOURS:12}
+    # Optional: route Claude requests through a proxy / gateway. Empty = https://api.anthropic.com
+    anthropic-base-url: ${ANTHROPIC_BASE_URL:}
+    # Optional: Amazon Comprehend endpoint override (e.g. a VPC endpoint). Empty = regional AWS endpoint
+    comprehend-endpoint: ${COMPREHEND_ENDPOINT:}
+    # Optional: Brave Answers API base override (proxy / tests). Empty = https://api.search.brave.com
+    brave-base-url: ${BRAVE_BASE_URL:}
+    # Overrides for tests / proxies; empty = the provider's official endpoint
+    openai-base-url: ${OPENAI_BASE_URL:}
+    xai-base-url: ${XAI_BASE_URL:}
+    xai-management-url: ${XAI_MANAGEMENT_URL:}
+    huggingface-base-url: ${HUGGINGFACE_BASE_URL:}
+    # Alibaba Cloud Model Studio; default Singapore (free quota). Beijing: https://dashscope.aliyuncs.com/compatible-mode/v1
+    qwen-base-url: ${QWEN_BASE_URL:}
+
+  alpaca:
+    paper-url: https://paper-api.alpaca.markets
+    live-url: https://api.alpaca.markets
+
+  ibkr:
+    # One Client Portal gateway container per signed-in user, started by the gateway-manager service. Empty = off:
+    # all users share the gateway at gateway-url (older setups).
+    manager-url: ${IBKR_GATEWAY_MANAGER_URL:}
+    manager-token-file: ${IBKR_GATEWAY_MANAGER_TOKEN_FILE:/run/secrets/gateway_manager_token}
+    # port of the IBKR login page (nginx, HTTPS) for the user's own gateway
+    login-port: ${IBKR_LOGIN_PORT:4218}
+    # shared gateway when manager-url is empty
+    gateway-url: ${IBKR_GATEWAY_URL:`https://ibkr-gateway:5000/v1/api`}
+    trust-self-signed: ${IBKR_TRUST_SELF_SIGNED:true}
+    max-reply-confirmations: 5
