@@ -7,7 +7,7 @@
 | page doesn't open from phone / other PC | UI listens on 127.0.0.1 by default: set `HTTP_BIND=0.0.0.0` (see [operations.md](operations.md#access-from-other-devices)) |
 | blank page, console "Refused to execute inline script" | ingress built from another frontend: `docker compose build ingress && docker compose up -d` |
 | 429 on login | nginx rate limit (10/min): wait a minute |
-| "Market data disabled" banner | no Alpaca key: Profile → API keys (admin) |
+| "Market data disabled" banner | no Alpaca key: Settings → API keys (admin) |
 | scanner empty before the open | normal with few movers; check `/api/system/status` for errors |
 | float shows SEC/"—" | no FMP key, or symbol unknown: add FMP key |
 | a news source shows an error | News → Sources: last error; transient network errors recover by themselves |

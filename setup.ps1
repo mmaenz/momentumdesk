@@ -300,7 +300,7 @@ while ($true) {
 
 Write-Host ""
 Write-Host "API keys " -ForegroundColor White -NoNewline
-Dim "(press Enter to skip; add or change them later under Profile -> API keys)"
+Dim "(press Enter to skip; add or change them later under Settings -> API keys)"
 Dim "Alpaca (free): market data, scanners and paper trading - https://alpaca.markets -> API keys"
 $alpacaKey = Ask "Alpaca API key ID"
 $alpacaSecret = ''; $alpacaPaper = 'true'

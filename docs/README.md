@@ -53,8 +53,8 @@ docker compose down -v && ./setup.sh
 | IBKR login | https://localhost:4218 (`IBKR_LOGIN_PORT`), opened by **Log in to IBKR** on the dashboard; one gateway container per signed-in user |
 | Database | PostgreSQL 16, volume `momentumdesk_pgdata`, user/db `momentum` |
 | Secrets | `.env` (mode 600) and `secrets/` (mode 700: `credentials_key`, `gateway_manager_token`), created by `setup.sh`. **Back them up.** |
-| Admin settings in the UI | Profile → API keys · News → Sources |
-| Per-user settings in the UI | Profile → scanner criteria, trading, AI news rating, broker connections |
+| Admin settings in the UI | user menu (click your name) → Settings: API keys, AI rotation, price recording, Discord · News → Sources |
+| Per-user settings in the UI | user menu (click your name) → Profile: scanner criteria, trading, AI news rating, broker connections |
 
 ## Where things are in the repository
 

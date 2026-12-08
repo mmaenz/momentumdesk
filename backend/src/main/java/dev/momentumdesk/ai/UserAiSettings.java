@@ -9,8 +9,8 @@ import java.time.Instant;
 /**
  * A user's rating preferences; the AI services themselves are {@link AiConnection}s.
  * scope: ALL_TAGGED (every news item with a ticker) or MY_SYMBOLS (watchlist + scanner leaders).
- * rotation: ROUND_ROBIN (spread requests over all services) or FAILOVER (first service until it is limited).
- * dailyLimit: ratings per UTC day over all services together.
+ * rotation: unused (the rotation is an instance setting, AiRotation).
+ * dailyLimit: ratings per UTC day by all the user's services together, also when other users' runs use them.
  */
 @MappedEntity("user_ai_settings")
 public record UserAiSettings(

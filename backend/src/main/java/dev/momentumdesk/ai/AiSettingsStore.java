@@ -24,8 +24,7 @@ public class AiSettingsStore {
 
     /** General settings; null keeps the current value. */
     @Serdeable
-    public record SettingsUpdate(@Nullable Boolean autoRate, @Nullable String scope, @Nullable Integer dailyLimit,
-                                 @Nullable String rotation) {}
+    public record SettingsUpdate(@Nullable Boolean autoRate, @Nullable String scope, @Nullable Integer dailyLimit) {}
 
     /**
      * One AI service. apiKey: null keeps the stored key (only while the provider stays the same), "" removes it.
@@ -36,7 +35,8 @@ public class AiSettingsStore {
     public record ConnectionUpdate(String provider, @Nullable String model, @Nullable String apiKey, @Nullable String baseUrl,
                                    @Nullable String keyId, @Nullable String region, @Nullable Boolean enabled,
                                    @Nullable Integer dailyLimit, @Nullable String limitPeriod,
-                                   @Nullable String adminKey, @Nullable Double monthlyBudget, @Nullable String billingAccount) {
+                                   @Nullable String adminKey, @Nullable Double monthlyBudget, @Nullable String billingAccount,
+                                   @Nullable Boolean shared) {
         @io.micronaut.core.annotation.Creator
         public ConnectionUpdate {}
 
@@ -44,7 +44,7 @@ public class AiSettingsStore {
         public ConnectionUpdate(String provider, @Nullable String model, @Nullable String apiKey, @Nullable String baseUrl,
                                 @Nullable String keyId, @Nullable String region, @Nullable Boolean enabled,
                                 @Nullable Integer dailyLimit, @Nullable String limitPeriod) {
-            this(provider, model, apiKey, baseUrl, keyId, region, enabled, dailyLimit, limitPeriod, null, null, null);
+            this(provider, model, apiKey, baseUrl, keyId, region, enabled, dailyLimit, limitPeriod, null, null, null, null);
         }
     }
 
@@ -73,6 +73,21 @@ public class AiSettingsStore {
 
     public List<AiConnection> connections(Long userId) {
         return connections.findByUserIdOrderByPositionAndId(userId);
+    }
+
+    /**
+     * The services a rating run for this user may use: the user's own (in their order), then the enabled ones other
+     * users share (by owner, in the owner's order).
+     */
+    public List<AiConnection> usable(Long userId) {
+        List<AiConnection> out = new ArrayList<>(connections(userId));
+        out.addAll(connections.findBySharedAndEnabledAndUserIdNotEqualOrderByUserIdAndPositionAndId(true, true, userId));
+        return out;
+    }
+
+    /** All enabled shared services (to show who shares which AI). */
+    public List<AiConnection> shared() {
+        return connections.findBySharedAndEnabledOrderByUserIdAndPositionAndId(true, true);
     }
 
     public AiConnection connection(Long userId, Long id) {
@@ -116,9 +131,6 @@ public class AiSettingsStore {
         if (u.scope() != null && !u.scope().equals(UserAiSettings.ALL_TAGGED) && !u.scope().equals(UserAiSettings.MY_SYMBOLS)) {
             errors.add("scope must be ALL_TAGGED or MY_SYMBOLS");
         }
-        if (u.rotation() != null && !u.rotation().equals(UserAiSettings.ROUND_ROBIN) && !u.rotation().equals(UserAiSettings.FAILOVER)) {
-            errors.add("rotation must be ROUND_ROBIN or FAILOVER");
-        }
         return errors;
     }
 
@@ -130,7 +142,7 @@ public class AiSettingsStore {
                 u.autoRate() == null ? cur.autoRate() : u.autoRate(),
                 u.scope() == null ? cur.scope() : u.scope(),
                 u.dailyLimit() == null ? cur.dailyLimit() : u.dailyLimit(),
-                u.rotation() == null ? cur.rotation() : u.rotation(),
+                cur.rotation(), // unused: the rotation is an instance setting (AiRotation)
                 null, null, Instant.now());
         return settingsRepo.existsById(userId) ? settingsRepo.update(s) : settingsRepo.save(s);
     }
@@ -220,6 +232,7 @@ public class AiSettingsStore {
                 : null;
         String baseUrl = p.usesBaseUrl ? (u.baseUrl() == null || u.baseUrl().isBlank() ? AiProvider.DEFAULT_LOCAL_URL : u.baseUrl().strip()) : null;
         boolean enabled = u.enabled() != null ? u.enabled() : cur == null || cur.enabled();
+        boolean shared = u.shared() != null ? u.shared() : cur == null || cur.shared();
         Integer limit = u.dailyLimit() == null ? (cur == null ? null : cur.dailyLimit()) : u.dailyLimit() == 0 ? null : u.dailyLimit();
         // cost tracking: admin key only for the same provider (like the API key)
         String adminEnc = sameProvider ? cur.adminKeyEnc() : null;
@@ -243,7 +256,7 @@ public class AiSettingsStore {
 
         if (!settingsRepo.existsById(userId)) settingsRepo.save(UserAiSettings.defaults(userId));
         AiConnection c = new AiConnection(id, userId, p.name(), model, keyEnc, hint, baseUrl, keyId, region, enabled, position,
-                limit, period, adminEnc, adminHint, budget, account, null, null, cur == null ? null : cur.createdAt());
+                limit, period, adminEnc, adminHint, budget, account, null, null, cur == null ? null : cur.createdAt(), shared);
         return cur == null ? connections.save(c) : connections.update(c);
     }
 

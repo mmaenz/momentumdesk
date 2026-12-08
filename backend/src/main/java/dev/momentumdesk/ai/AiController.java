@@ -44,27 +44,34 @@ public class AiController {
                                  AiUsageTracker.Usage usage, @Nullable Instant pausedUntil,
                                  @Nullable String lastError, @Nullable Instant lastErrorAt,
                                  boolean adminKeyConfigured, @Nullable String adminKeyHint, @Nullable Double monthlyBudget,
-                                 @Nullable String billingAccount, @Nullable CostView cost) {}
+                                 @Nullable String billingAccount, @Nullable CostView cost, boolean shared) {}
 
+    /** A service another user shares: who, which AI, and whether it is usable right now (null status = yes). */
     @Serdeable
-    /** sharedRatings: instance setting (admin), see AiSharing. */
-    public record SettingsView(boolean autoRate, String scope, int dailyLimit, String rotation, boolean sharedRatings, long usedToday,
+    public record SharedAiView(String owner, String label, @Nullable String status) {}
+
+    /** rotation: instance setting (admin, see AiRotation); sharedByOthers: services other users share with everyone. */
+    @Serdeable
+    public record SettingsView(boolean autoRate, String scope, int dailyLimit, String rotation, long usedToday,
                                @Nullable String lastError, @Nullable Instant lastErrorAt,
-                               List<ConnectionView> connections, List<ProviderInfo> providers) {}
+                               List<ConnectionView> connections, List<SharedAiView> sharedByOthers,
+                               List<ProviderInfo> providers) {}
 
     private final AiSettingsStore store;
     private final AiRatingService service;
     private final NewsRatingRepository ratings;
-    private final AiSharing sharing;
+    private final AiRotation rotation;
+    private final dev.momentumdesk.auth.UserRepository users;
 
     private final AiBilling billing;
     private final AiUsageRepository usageRepo;
 
-    public AiController(AiSettingsStore store, AiRatingService service, NewsRatingRepository ratings, AiSharing sharing,
-                        AiBilling billing, AiUsageRepository usageRepo) {
+    public AiController(AiSettingsStore store, AiRatingService service, NewsRatingRepository ratings, AiRotation rotation,
+                        AiBilling billing, AiUsageRepository usageRepo, dev.momentumdesk.auth.UserRepository users) {
+        this.users = users;
         this.billing = billing;
         this.usageRepo = usageRepo;
-        this.sharing = sharing;
+        this.rotation = rotation;
         this.store = store;
         this.service = service;
         this.ratings = ratings;
@@ -75,7 +82,7 @@ public class AiController {
                 c.apiKeyEnc() != null, c.apiKeyHint(), c.baseUrl(), c.keyId(), c.region(), c.enabled(), c.position(),
                 c.dailyLimit(), c.limitPeriod(), service.usedToday(c), service.usage(c), service.pausedUntil(c), c.lastError(), c.lastErrorAt(),
                 c.adminKeyEnc() != null, c.adminKeyHint(), c.monthlyBudgetCents() == null ? null : c.monthlyBudgetCents() / 100.0,
-                c.billingAccount(), costView(c));
+                c.billingAccount(), costView(c), c.shared());
     }
 
     private CostView costView(AiConnection c) {
@@ -98,8 +105,14 @@ public class AiController {
                         p.models, p.usesBaseUrl ? AiProvider.DEFAULT_LOCAL_URL : null,
                         p.usesAwsCredentials() ? AiProvider.AWS_REGIONS : List.of(), p.hasBillingApi()))
                 .toList();
-        return new SettingsView(s.autoRate(), s.scope(), s.dailyLimit(), s.rotation(), sharing.enabled(), service.usedToday(userId),
-                s.lastError(), s.lastErrorAt(), store.connections(userId).stream().map(this::view).toList(), providers);
+        java.util.Map<Long, String> names = new java.util.HashMap<>();
+        List<SharedAiView> others = store.shared().stream().filter(c -> !c.userId().equals(userId))
+                .map(c -> new SharedAiView(names.computeIfAbsent(c.userId(),
+                        id -> users.findById(id).map(dev.momentumdesk.auth.User::displayName).orElse("user " + id)),
+                        c.label(), service.unavailableReason(c)))
+                .toList();
+        return new SettingsView(s.autoRate(), s.scope(), s.dailyLimit(), rotation.mode(), service.usedToday(userId),
+                s.lastError(), s.lastErrorAt(), store.connections(userId).stream().map(this::view).toList(), others, providers);
     }
 
     private static <T> T badRequestOn(Supplier<T> action) {
@@ -223,18 +236,22 @@ public class AiController {
     /** The ratings of the last 24 hours the user sees: own, or shared (scanner catalyst column). */
     @Get("/ratings/recent")
     public List<RatingView> recent(Authentication auth) {
-        return NewsRatingRepository.pick(ratings.findVisibleSince(CurrentUser.id(auth), sharing.enabled(),
+        return NewsRatingRepository.pick(ratings.findVisibleSince(CurrentUser.id(auth), true,
                 Instant.now().minusSeconds(86_400))).stream().map(RatingView::of).toList();
     }
 
     @Serdeable
-    public record SharingUpdate(boolean enabled) {}
+    public record RotationUpdate(String rotation) {}
 
-    /** Admin: share ratings (each item analysed once, shown to everyone) or let every user's AI rate for them. */
-    @Put("/sharing")
+    /** Admin: how rating runs pick among all usable services (ROUND_ROBIN or FAILOVER), for the whole instance. */
+    @Put("/rotation")
     @Secured("ADMIN")
-    public SettingsView sharing(Authentication auth, @Body SharingUpdate body) {
-        sharing.set(body.enabled());
+    public SettingsView rotation(Authentication auth, @Body RotationUpdate body) {
+        try {
+            rotation.set(body.rotation());
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest(e.getMessage());
+        }
         return view(CurrentUser.id(auth));
     }
 }

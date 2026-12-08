@@ -6,7 +6,7 @@ Settings live in three places. Rule of thumb: **infrastructure in `.env`**, **in
 | Where | What | Changed by |
 |---|---|---|
 | `.env` | secrets, ports, feed choices, fallbacks | editing the file + `docker compose up -d` |
-| `system_settings` table | instance API keys (encrypted), disabled news sources | admin: Profile → API keys, News → Sources |
+| `system_settings` table | instance API keys (encrypted), disabled news sources | admin: Settings → API keys, News → Sources |
 | per-user tables | scanner criteria, currency, trading defaults, broker connections, AI provider | each user: Profile |
 
 ## `.env` and `secrets/`
@@ -36,7 +36,7 @@ database.
 | `ALPACA_HISTORY_FEED` | `sip` | daily bars for average volume (free plans may use SIP older than 15 min) |
 | `ALPACA_STREAM_URL` | `wss://stream.data.alpaca.markets/v2/iex` | realtime stream; `/v2/sip` with a paid plan |
 | `PRICE_RECORDER_ENABLED` | `true` | record prices after press releases rated neutral or better |
-| `PRICE_RECORDER_TIMEFRAME` | `5Min` | default timeframe of the stored bars (`1Min`, `5Min`, `15Min`); an admin's choice under Profile → Price recording wins |
+| `PRICE_RECORDER_TIMEFRAME` | `5Min` | default timeframe of the stored bars (`1Min`, `5Min`, `15Min`); an admin's choice under Settings → Price recording wins |
 | `PRICE_RECORDER_RETENTION_HOURS` | `100` | default expiry of stored bars (1–720 h; deleted by a database trigger and hourly); an admin's choice wins |
 | `PRICE_RECORDER_HOURS` | `96` | how long after the release prices are recorded (for everyone, viewed or not) |
 | `PRICE_RECORDER_MINUTES_BEFORE` | `120` | and from how long before it |
@@ -65,7 +65,7 @@ variable `NAME`, otherwise `default`".
 
 ## Admin settings (UI)
 
-**Profile → API keys** (admin only, instance-wide, stored AES-GCM encrypted in `system_settings`):
+**Settings → API keys** (admin only, instance-wide, stored AES-GCM encrypted in `system_settings`):
 
 | Key | Used for |
 |---|---|

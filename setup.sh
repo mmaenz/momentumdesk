@@ -283,7 +283,7 @@ while true; do
 done
 
 say ""
-say "${bold}API keys${off} ${dim}(press Enter to skip; add or change them later under Profile → API keys)${off}"
+say "${bold}API keys${off} ${dim}(press Enter to skip; add or change them later under Settings → API keys)${off}"
 say "${dim}Alpaca (free): market data, scanners and paper trading — https://alpaca.markets → API keys${off}"
 ask ALPACA_KEY "Alpaca API key ID" ""
 ALPACA_SECRET=""; ALPACA_PAPER=true

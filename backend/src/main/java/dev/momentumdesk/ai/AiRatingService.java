@@ -33,9 +33,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Rates news with each user's own AI services. A background sweep picks unrated, ticker-tagged items from the last
- * hours (newest first) within the user's daily limit; results are pushed to /user/queue/news-ratings.
- * A user can configure several services: ROUND_ROBIN spreads the items over all of them, FAILOVER uses them in order.
+ * Rates news with AI. A background sweep per user picks unrated, ticker-tagged items of the user's scope from the last
+ * hours (newest first). Ratings are shared: each item is rated once and everyone sees it (/topic/news-ratings).
+ * A sweep may use the user's own services and every service another user shares; the instance's rotation (admin,
+ * {@link AiRotation}) decides: ROUND_ROBIN = one fair rotation over all of them (weighted by remaining quota), FAILOVER
+ * = own services first, then the shared ones. Each rating counts against the service's own limits and its owner's daily
+ * limit (rated_by = owner; the owner's key pays).
  * A service that hits a rate limit, rejects its key or is down is paused for a while and the item goes to the next one,
  * so free tiers and per-minute quotas of several providers add up.
  */
@@ -82,20 +85,23 @@ public class AiRatingService {
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
     /** items some user's AI is rating right now for everyone (shared mode): nobody else starts on them */
     private final Set<Long> inFlight = ConcurrentHashMap.newKeySet();
-    private final AiSharing sharing;
+    private final AiRotation rotation;
+    private final dev.momentumdesk.auth.UserRepository users;
     private final AiUsageTracker usage;
     private final RatingPriceFilter priceFilter;
 
     public AiRatingService(AiSettingsStore store, UserAiSettingsRepository settingsRepo, NewsRatingRepository ratings,
                            NewsRepository news, List<RatingClient> clients, JsonMapper json, Hub hub, NewsHttp http,
-                           WatchlistRepository watchlist, BeanProvider<ScannerService> scanner, AiSharing sharing, AiUsageTracker usage,
+                           WatchlistRepository watchlist, BeanProvider<ScannerService> scanner, AiRotation rotation, AiUsageTracker usage,
                            @Value("${app.ai.rating-backlog-hours:12}") int backlogHours,
                            @Value("${app.news.retention-days:14}") int retentionDays,
-                           ApplicationEventPublisher<NewsRated> events, RatingPriceFilter priceFilter) {
+                           ApplicationEventPublisher<NewsRated> events, RatingPriceFilter priceFilter,
+                           dev.momentumdesk.auth.UserRepository users) {
+        this.users = users;
         this.events = events;
         this.priceFilter = priceFilter;
         this.window = Duration.ofHours(Math.max(1, Math.min(backlogHours, retentionDays * 24L)));
-        this.sharing = sharing;
+        this.rotation = rotation;
         this.usage = usage;
         this.store = store;
         this.settingsRepo = settingsRepo;
@@ -143,18 +149,43 @@ public class AiRatingService {
 
     private boolean available(AiConnection c) {
         if (!c.enabled() || c.providerEnum() == AiProvider.NONE || pausedUntil(c) != null) return false;
-        return !usage.usage(c).exhausted();
+        if (usage.usage(c).exhausted()) return false;
+        // the owner's daily limit over all their services (their key pays, also for other users' runs)
+        return usedToday(c.userId()) < store.get(c.userId()).dailyLimit();
     }
 
+    /** Why a service is not used right now (for the list of shared services), or null if it is. */
+    public String unavailableReason(AiConnection c) {
+        if (!c.enabled()) return "off";
+        Instant paused = pausedUntil(c);
+        if (paused != null) return "paused until " + paused;
+        AiUsageTracker.Usage u = usage.usage(c);
+        if (u.exhausted()) return u.text() != null ? u.text() : "quota used up";
+        if (usedToday(c.userId()) >= store.get(c.userId()).dailyLimit()) return "owner's daily limit reached";
+        return null;
+    }
+
+    /** one rotation state for the whole instance: every sweep takes the next turn of the same rotation */
+    private static final long INSTANCE = 0L;
+
     /** The services to try for the next item, in order: the chosen one, then the others as fallbacks. */
-    List<AiConnection> order(UserAiSettings s, List<AiConnection> all) {
+    List<AiConnection> order(List<AiConnection> all) {
         List<AiConnection> free = all.stream().filter(this::available).toList();
-        return usage.order(s.userId(), !UserAiSettings.FAILOVER.equals(s.rotation()), free);
+        return usage.order(INSTANCE, rotation.roundRobin(), free);
     }
 
     @Scheduled(initialDelay = "30s", fixedDelay = "15s")
     void sweep() {
-        for (UserAiSettings s : settingsRepo.findByAutoRate(true)) {
+        // every user with automatic rating on (the default, also without stored settings): they may have no AI of
+        // their own and use the shared ones
+        Map<Long, UserAiSettings> stored = new HashMap<>();
+        settingsRepo.findAll().forEach(s -> stored.put(s.userId(), s));
+        List<UserAiSettings> todo = new ArrayList<>();
+        for (dev.momentumdesk.auth.User u : users.findAll()) {
+            UserAiSettings s = stored.getOrDefault(u.id(), UserAiSettings.defaults(u.id()));
+            if (s.autoRate()) todo.add(s);
+        }
+        for (UserAiSettings s : todo) {
             AtomicBoolean flag = running.computeIfAbsent(s.userId(), k -> new AtomicBoolean());
             if (!flag.compareAndSet(false, true)) continue;
             workers.execute(() -> {
@@ -170,15 +201,13 @@ public class AiRatingService {
     }
 
     private void sweepUser(UserAiSettings s) {
-        List<AiConnection> all = store.connections(s.userId());
+        List<AiConnection> all = store.usable(s.userId());
         if (all.stream().noneMatch(AiConnection::enabled)) return;
         // no service available: only items rated by rule (8-K Items 3.01/3.02) are done now
         boolean aiAvailable = all.stream().anyMatch(this::available);
-        long left = s.dailyLimit() - usedToday(s.userId());
-        if (left <= 0) return;
-        int n = (int) Math.min(left, PER_SWEEP);
+        int n = PER_SWEEP; // limits are checked per service and its owner (available)
         Instant since = Instant.now().minus(window);
-        boolean shared = sharing.enabled();
+        boolean shared = true;
         // shared: other users' sweeps run at the same time on the same newest items; fetch more and skip theirs
         int fetch = shared ? n * 4 : n;
         List<NewsItem> todo;
@@ -228,7 +257,7 @@ public class AiRatingService {
         NewsRating saved = save(new NewsRating(null, item.id(), shared ? null : userId, (short) f.score(), f.catalyst(),
                 f.summary(), null, FilingRules.PROVIDER, f.model(), null, null, null));
         RatingView view = RatingView.of(saved);
-        if (saved.score() != null) events.publishEvent(new NewsRated(item, saved.score()));
+        if (saved.score() != null) events.publishEvent(NewsRated.of(item, saved));
         if (saved.userId() == null) hub.publish(SHARED_DEST, view);
         else hub.sendToUser(String.valueOf(userId), DEST, view);
     }
@@ -241,7 +270,7 @@ public class AiRatingService {
         item = withBody(item);
         AiException itemError = null;
         AiConnection itemErrorBy = null;
-        for (AiConnection c : order(s, all)) {
+        for (AiConnection c : order(all)) {
             try {
                 RatingView v = rate(s.userId(), c, item, shared);
                 if (c.lastError() != null) store.recordError(c, null);
@@ -269,14 +298,14 @@ public class AiRatingService {
                 };
                 pausedUntil.put(c.id(), Instant.now().plus(pause));
                 store.recordError(c, e.getMessage() + " (paused " + pause.toMinutes() + " min, next service takes over)");
-                log.info("AI service {} of user {} paused {} min: {}", c.label(), s.userId(), pause.toMinutes(), e.getMessage());
+                log.info("AI service {} of user {} paused {} min: {}", c.label(), c.userId(), pause.toMinutes(), e.getMessage());
             }
         }
         if (itemError == null) return null;
         // no service of this user could rate it: "not rateable" for this user only (others' AI may manage)
         RatingClient.Config cfg = store.config(itemErrorBy);
         NewsRating saved = save(new NewsRating(null, item.id(), s.userId(), null, null, null, itemError.getMessage(),
-                cfg.provider().name(), client(cfg.provider()).modelName(cfg), itemErrorBy.id(), s.userId(), null));
+                cfg.provider().name(), client(cfg.provider()).modelName(cfg), itemErrorBy.id(), itemErrorBy.userId(), null));
         RatingView view = RatingView.of(saved);
         hub.sendToUser(String.valueOf(s.userId()), DEST, view);
         return view;
@@ -307,9 +336,9 @@ public class AiRatingService {
     private final Map<String, CachedModels> modelCache = new ConcurrentHashMap<>();
 
     /**
-     * Rates one item for the user now, with failover over the user's services. Sharing on and the item has no
-     * shared rating yet: the result is shared. Otherwise it is the user's own (replacing their older one), seen
-     * only by them; a shared rating stays as it is for everyone else.
+     * Rates one item for the user now ("↻ my AI"), with the user's own services in the instance's rotation. The item
+     * has no shared rating yet: the result is shared. Otherwise it is the user's own (replacing their older one), seen
+     * only by them; the shared rating stays as it is for everyone else.
      */
     public RatingView rateNow(Long userId, Long newsId) {
         List<AiConnection> all = store.connections(userId);
@@ -317,7 +346,7 @@ public class AiRatingService {
             throw new AiException(AiException.Kind.CONFIG, "No AI service configured (Profile → AI news rating)");
         }
         NewsItem item = news.findById(newsId).orElseThrow(() -> new NoSuchElementException("news item not found"));
-        boolean shared = sharing.enabled() && !ratings.existsByNewsIdAndUserIdIsNull(newsId) && inFlight.add(newsId);
+        boolean shared = !ratings.existsByNewsIdAndUserIdIsNull(newsId) && inFlight.add(newsId);
         try {
             ratings.deleteByUserIdAndNewsId(userId, newsId); // an explicit re-rate replaces the user's own older one
             RatingView v = rateWithRotation(store.get(userId), all, item, shared);
@@ -380,9 +409,9 @@ public class AiRatingService {
         }
         AiRating r = RatingPrompt.parse(json, answer);
         NewsRating saved = save(new NewsRating(null, item.id(), shared ? null : userId, (short) r.score(), r.catalyst(),
-                r.summary(), null, cfg.provider().name(), client.modelName(cfg), c.id(), userId, null));
+                r.summary(), null, cfg.provider().name(), client.modelName(cfg), c.id(), c.userId(), null));
         RatingView view = RatingView.of(saved);
-        if (saved.score() != null) events.publishEvent(new NewsRated(item, saved.score()));
+        if (saved.score() != null) events.publishEvent(NewsRated.of(item, saved));
         if (saved.userId() == null) hub.publish(SHARED_DEST, view);
         else hub.sendToUser(String.valueOf(userId), DEST, view);
         return view;

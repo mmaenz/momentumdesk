@@ -14,4 +14,9 @@ public interface AiConnectionRepository extends CrudRepository<AiConnection, Lon
     Optional<AiConnection> findByIdAndUserId(Long id, Long userId);
 
     boolean existsByUserIdAndEnabled(Long userId, boolean enabled);
+
+    /** Enabled services other users share, oldest owner first (order of the FAILOVER fallbacks). */
+    List<AiConnection> findBySharedAndEnabledAndUserIdNotEqualOrderByUserIdAndPositionAndId(boolean shared, boolean enabled, Long userId);
+
+    List<AiConnection> findBySharedAndEnabledOrderByUserIdAndPositionAndId(boolean shared, boolean enabled);
 }

@@ -19,6 +19,8 @@
 	let { children } = $props();
 
 	const PUBLIC = ['/login'];
+	/** pages only administrators may open; anyone else is sent to the dashboard without seeing them */
+	const ADMIN_ONLY = ['/settings'];
 	let status = $state<SystemStatus | null>(null);
 	let toasts = $state<{ id: number; text: string }[]>([]);
 	let ready = $state(false);
@@ -57,6 +59,11 @@
 	});
 
 	const isPublic = $derived(PUBLIC.includes(page.url.pathname));
+	const isAdmin = $derived(auth.user?.role === 'ADMIN');
+	const forbidden = $derived(ADMIN_ONLY.some((p) => page.url.pathname === p || page.url.pathname.startsWith(p + '/')) && !isAdmin);
+	$effect(() => {
+		if (forbidden && auth.token) goto('/', { replaceState: true });
+	});
 	// nobody can sign in before the setup script has created the first administrator
 	const denied = $derived(instance.loaded && (!instance.initialized || instance.error));
 
@@ -134,16 +141,39 @@
 	}
 
 	function signOut() {
+		menuOpen = false;
 		logout();
 		goto('/login');
 	}
+
+	// user menu (click on the name): Profile, Settings (admins), Sign out
+	let menuOpen = $state(false);
+	let menuEl = $state<HTMLElement | null>(null);
+	$effect(() => {
+		page.url.pathname; // close after navigating
+		menuOpen = false;
+	});
+	$effect(() => {
+		if (!menuOpen) return;
+		const outside = (e: PointerEvent) => {
+			if (menuEl && !menuEl.contains(e.target as Node)) menuOpen = false;
+		};
+		const key = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') menuOpen = false;
+		};
+		document.addEventListener('pointerdown', outside);
+		document.addEventListener('keydown', key);
+		return () => {
+			document.removeEventListener('pointerdown', outside);
+			document.removeEventListener('keydown', key);
+		};
+	});
 
 	const links = [
 		{ href: '/', label: 'Dashboard' },
 		{ href: '/trading', label: 'Trading' },
 		{ href: '/journal', label: 'Journal' },
-		{ href: '/news', label: 'News' },
-		{ href: '/profile', label: 'Profile' }
+		{ href: '/news', label: 'News' }
 	];
 
 	const sessionLabel: Record<string, string> = {
@@ -192,8 +222,29 @@
 						: 'Amounts and prices in US dollars, as traded.')}
 			>{fx.currency === 'EUR' ? '€ EUR' : '$ USD'}</a>
 			<span class="dot" class:on={streamState.connected} title="Browser live connection"></span>
-			<span class="muted user">{auth.user?.displayName}</span>
-			<button class="ghost small" onclick={signOut}>Sign out</button>
+			<div class="usermenu" bind:this={menuEl}>
+				<button
+					class="ghost small user"
+					class:active={menuOpen || page.url.pathname === '/profile' || page.url.pathname === '/settings'}
+					aria-haspopup="menu"
+					aria-expanded={menuOpen}
+					onclick={() => (menuOpen = !menuOpen)}
+				>
+					<span class="name">{auth.user?.displayName}</span>
+					<span class="caret" aria-hidden="true">▾</span>
+				</button>
+				{#if menuOpen}
+					<div class="menu" role="menu">
+						<div class="who muted">{auth.user?.username}{#if isAdmin} · admin{/if}</div>
+						<a href="/profile" role="menuitem" class:current={page.url.pathname === '/profile'}>Profile</a>
+						{#if isAdmin}
+							<a href="/settings" role="menuitem" class:current={page.url.pathname === '/settings'}>Settings</a>
+						{/if}
+						<hr />
+						<button role="menuitem" onclick={signOut}>Sign out</button>
+					</div>
+				{/if}
+			</div>
 		</div>
 	</header>
 	{#if auth.user?.credentialsNotice}
@@ -206,12 +257,16 @@
 	{/if}
 	{#if status && !status.marketDataConfigured}
 		<div class="notice banner">
-			Market data is off. An administrator can add free Alpaca keys under <a href="/profile">Profile → API keys</a>;
-			the stream starts right away.
+			{#if isAdmin}
+				Market data is off. Add free Alpaca keys under <a href="/settings#api-keys">Settings → API keys</a>; the stream
+				starts right away.
+			{:else}
+				Market data is off. Ask an administrator to add the Alpaca market-data keys.
+			{/if}
 		</div>
 	{/if}
 	<main>
-		{#if ready}
+		{#if ready && !forbidden}
 			{@render children()}
 		{:else}
 			<BootProgress title="Loading your workspace" {steps} />
@@ -302,9 +357,69 @@
 		border-radius: 6px;
 		box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
 	}
+	.usermenu {
+		position: relative;
+	}
+	.user {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--muted);
+	}
+	.user:hover,
+	.user.active {
+		color: var(--text);
+	}
+	.caret {
+		font-size: 10px;
+	}
+	.menu {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 6px);
+		min-width: 180px;
+		background: var(--panel);
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+		padding: 4px;
+		display: grid;
+		z-index: 20;
+	}
+	.menu .who {
+		padding: 6px 10px 4px;
+		font-size: 12px;
+	}
+	.menu a,
+	.menu button {
+		display: block;
+		width: 100%;
+		text-align: left;
+		padding: 6px 10px;
+		border: 0;
+		border-radius: 4px;
+		background: none;
+		color: var(--text);
+		font: inherit;
+		cursor: pointer;
+		text-decoration: none;
+	}
+	.menu a:hover,
+	.menu button:hover,
+	.menu a.current {
+		background: var(--panel-2);
+	}
+	.menu hr {
+		border: 0;
+		border-top: 1px solid var(--border);
+		margin: 4px 0;
+	}
 	@media (max-width: 700px) {
-		.user {
-			display: none;
+		.user .name {
+			max-width: 90px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 	}
 	.fx {

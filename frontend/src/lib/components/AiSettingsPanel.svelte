@@ -15,7 +15,7 @@
 	let scope = $state<'ALL_TAGGED' | 'MY_SYMBOLS'>('ALL_TAGGED');
 	let dailyLimit = $state(200);
 	let rotation = $state<AiRotation>('ROUND_ROBIN');
-	let sharedRatings = $state(true);
+	let share = $state(true);
 
 	// add / edit form (editing: null = closed, 0 = new service, else the id)
 	let editing = $state<number | null>(null);
@@ -77,7 +77,6 @@
 		scope = s.scope;
 		dailyLimit = s.dailyLimit;
 		rotation = s.rotation;
-		sharedRatings = s.sharedRatings;
 		ratings.enabled = s.connections.some((c) => c.enabled);
 	}
 
@@ -101,15 +100,9 @@
 		}
 	}
 
-	function toggleSharing(e: Event & { currentTarget: HTMLInputElement }) {
-		const on = e.currentTarget.checked;
-		run(() => api.put<AiSettings>('/api/ai/sharing', { enabled: on }),
-			on ? 'Ratings are shared: each item is analysed once.' : 'Sharing off: every user’s AI rates for them.');
-	}
-
 	function saveGeneral(e: Event) {
 		e.preventDefault();
-		run(() => api.put<AiSettings>('/api/ai/settings', { autoRate, scope, dailyLimit, rotation }), 'Saved.');
+		run(() => api.put<AiSettings>('/api/ai/settings', { autoRate, scope, dailyLimit }), 'Saved.');
 	}
 
 	function openForm(c: AiConnection | null) {
@@ -127,6 +120,7 @@
 		dropAdminKey = false;
 		budget = c?.monthlyBudget ?? null;
 		billingAccount = c?.billingAccount ?? '';
+		share = c ? c.shared : true;
 		resetModels();
 		if (provider === 'BRAVE' || (c && c.keyConfigured && LISTABLE.includes(c.provider))) loadModels();
 	}
@@ -192,7 +186,8 @@
 			// null keeps the stored admin key, "" deletes it
 			adminKey: !info?.costApi ? null : dropAdminKey ? '' : adminKey.trim() || null,
 			monthlyBudget: info?.costApi ? (budget ?? 0) : null,
-			billingAccount: provider === 'GROK' ? billingAccount.trim() : null
+			billingAccount: provider === 'GROK' ? billingAccount.trim() : null,
+			shared: share
 		};
 		try {
 			apply(
@@ -274,33 +269,29 @@
 	<p class="muted">
 		Every press release, filing and news item with a ticker is read by AI and scored
 		{#each [1, 2, 3, 4, 5] as n}<span class="scale s{n}">{n} {SCORE_LABEL[n].toLowerCase()}</span>{/each}
-		with a one-line explanation. Add several AI services to stay within each one's usage limits: with <em>Rotate</em> ticked
-		(below) they take turns item by item, and when one hits a limit or fails, the next one takes over. Keys are stored encrypted, used only for your ratings, and billed by
-		each provider to your account.
+		with a one-line explanation. Ratings are shared: each item is rated once and everyone sees the rating. All usable AI
+		services (yours and those other users share) take turns, each within its own limits; when one hits a limit or fails,
+		the next one takes over. Keys are stored encrypted and billed by each provider to the key's owner.
 	</p>
 	{#if current}
 		<div class="sharing">
-			{#if isAdmin}
-				<label class="check rotate">
-					<input type="checkbox" checked={sharedRatings} onchange={toggleSharing} />
-					<span>
-						Share ratings between all users <span class="tag">admin, whole instance</span>
-						<small class="muted">
-							On: each press release is analysed once, by the first user whose AI gets to it, and everyone sees that rating
-							(and pays nothing for it). Off: every user's AI rates the items for that user only.
-						</small>
-					</span>
-				</label>
+			<p class="muted small">
+				Rotation (set by an administrator):
+				<strong>{rotation === 'ROUND_ROBIN' ? 'fair rotation over all usable services' : 'failover: your own services first, then shared ones'}</strong>.
+				{#if isAdmin}<a href="/settings#ai-rotation">Change in Settings</a>{/if}
+			</p>
+			<h3>Shared by other users</h3>
+			{#if current.sharedByOthers.length === 0}
+				<p class="muted small">Nobody else shares an AI service right now.</p>
 			{:else}
-				<p class="muted small">
-					{#if sharedRatings}
-						Ratings are <strong>shared</strong> on this instance: each item is analysed once, by whoever's AI gets to it first,
-						and everyone sees that rating. Your services rate the items nobody has rated yet; use <em>↻ my AI</em> on an item
-						to get your own rating, visible only to you.
-					{:else}
-						Ratings are <strong>not shared</strong> on this instance: your services rate the news for you only.
-					{/if}
-				</p>
+				<ul class="shared">
+					{#each current.sharedByOthers as o}
+						<li>
+							<strong>{o.owner}</strong> shares <span>{o.label}</span>
+							{#if o.status}<span class="tag warn" title={o.status}>{o.status}</span>{:else}<span class="tag ok">active</span>{/if}
+						</li>
+					{/each}
+				</ul>
 			{/if}
 		</div>
 
@@ -315,6 +306,8 @@
 							<span class="order">{i + 1}</span>
 							<strong>{c.label}</strong>
 							<span class="muted mono">{c.effectiveModel}</span>
+							{#if c.shared}<span class="tag" title="Other users' rating runs may use it too (your key pays, your limits apply)">shared</span>
+							{:else}<span class="tag" title="Used only for news in your own scope">private</span>{/if}
 							{#if !c.enabled}<span class="tag">off</span>
 							{:else if c.usage.level === 'EXHAUSTED'}<span class="tag bad" title={c.usage.text ?? ''}>{c.usage.ownLimit ? 'your limit reached' : 'used up'}{c.usage.until ? ` until ${when(c.usage.until)}` : ''}</span>
 							{:else if c.pausedUntil}<span class="tag warn" title={c.lastError ?? ''}>paused until {time(c.pausedUntil)}</span>
@@ -513,6 +506,16 @@
 						for high volumes.
 					</p>
 				{/if}
+				<label class="check share">
+					<input type="checkbox" bind:checked={share} />
+					<span>
+						Share with other users
+						<small class="muted">
+							Their rating runs may use this service too, in the rotation with everyone's. Your key pays for those ratings,
+							and the service's own limit and your daily limit still apply. Others see your name and the service, never the key.
+						</small>
+					</span>
+				</label>
 				<div class="row spaced">
 					<button class="primary">{editing ? 'Save' : 'Add'}</button>
 					<button type="button" onclick={() => (editing = null)}>Cancel</button>
@@ -530,28 +533,11 @@
 						<option value="MY_SYMBOLS">only my watchlist + scanner leaders</option>
 					</select>
 				</label>
-				<label>Daily limit, all services (items)
+				<label>Daily limit of your services, also for others' runs (items)
 					<input type="number" min="1" max="5000" bind:value={dailyLimit} />
 					<small class="muted">{current.usedToday} rated today (UTC)</small>
 				</label>
 				<label class="check"><input type="checkbox" bind:checked={autoRate} /> Rate new items automatically</label>
-				<label class="check rotate">
-					<input type="checkbox" checked={rotation === 'ROUND_ROBIN'}
-						onchange={(e) => (rotation = e.currentTarget.checked ? 'ROUND_ROBIN' : 'FAILOVER')} />
-					<span>
-						Rotate: switch to the next AI service with every new item
-						<small class="muted">
-							{#if rotation === 'ROUND_ROBIN'}
-								Items are spread over all active services ({current.connections.filter((c) => c.enabled).length} now) by how much
-								of each one's quota is left, so they end up evenly used. From 80 % a service gets far fewer items (yellow); a
-								used-up or failing one is skipped (red).
-							{:else}
-								Off: every item goes to the first service in the list; the next one only takes over when it fails, is
-								paused or reaches its own daily limit.
-							{/if}
-						</small>
-					</span>
-				</label>
 			</div>
 			{#if current.lastError}<p class="error small">{current.lastError}</p>{/if}
 			<div class="row spaced">
@@ -672,18 +658,26 @@
 		padding: 4px 12px 12px;
 		margin-top: 12px;
 	}
+	.shared {
+		margin: 4px 0 0;
+		padding-left: 18px;
+		display: grid;
+		gap: 4px;
+	}
+	.share {
+		align-items: flex-start;
+	}
+	.share input {
+		margin-top: 3px;
+	}
+	.share small {
+		display: block;
+	}
 	.sharing {
 		margin: 6px 0 4px;
 		padding: 8px 10px;
 		border: 1px solid #232b38;
 		border-radius: 6px;
-	}
-	.rotate {
-		grid-column: 1 / -1;
-		align-items: flex-start;
-	}
-	.rotate input {
-		margin-top: 3px;
 	}
 	.field {
 		display: flex;

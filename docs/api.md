@@ -42,10 +42,10 @@ curl -s localhost:4217/api/scanner?preset=MOMENTUM -H "Authorization: Bearer $T"
 | GET | `/api/news/sources` | adapter status |
 | PUT | `/api/news/sources/{id}` | **admin**: `{enabled}` |
 | POST | `/api/news/sources/{id}/refresh` | **admin**: poll now |
-| GET / PUT | `/api/ai/settings` | `{autoRate, scope, dailyLimit, rotation}` (`ROUND_ROBIN` = rotate every item, `FAILOVER`); GET also returns `sharedRatings`, `usedToday`, `connections[]` (with `usedToday`, `usage {percent, level OK/HIGH/EXHAUSTED, text, until}`, `pausedUntil`, `lastError`) and `providers[]` |
-| PUT | `/api/ai/sharing` | **admin**: `{enabled}` share ratings (each item rated once for everyone) → settings |
+| GET / PUT | `/api/ai/settings` | `{autoRate, scope, dailyLimit}`; GET also returns `rotation` (instance), `usedToday`, `connections[]` (with `shared`, `usedToday`, `usage {percent, level OK/HIGH/EXHAUSTED, text, until}`, `pausedUntil`, `lastError`), `sharedByOthers[]` (`{owner, label, status}`: services other users share; `status` null = usable now) and `providers[]` |
+| PUT | `/api/ai/rotation` | **admin**: `{rotation: ROUND_ROBIN\|FAILOVER}` for the whole instance → settings |
 | POST | `/api/ai/models` | `{provider, apiKey?, connectionId?}` → `[{id, label}]` models the key can use (typed key, or the stored key of that service; not for LOCAL / COMPREHEND; cached 10 min) |
-| POST | `/api/ai/connections` | add a service `{provider, model, apiKey, baseUrl, keyId, region, enabled, dailyLimit, limitPeriod, adminKey, monthlyBudget, billingAccount}` (`DAY`/`MONTH`; max. 12; LOCAL admin only; `adminKey` + `monthlyBudget` (USD) for cost tracking: ANTHROPIC, OPENAI, GROK; `billingAccount` = xAI team ID) → settings |
+| POST | `/api/ai/connections` | add a service `{provider, model, apiKey, baseUrl, keyId, region, enabled, dailyLimit, limitPeriod, adminKey, monthlyBudget, billingAccount, shared}` (`shared`: null keeps, default on) (`DAY`/`MONTH`; max. 12; LOCAL admin only; `adminKey` + `monthlyBudget` (USD) for cost tracking: ANTHROPIC, OPENAI, GROK; `billingAccount` = xAI team ID) → settings |
 | PUT / DELETE | `/api/ai/connections/{id}` | change (`apiKey` / `adminKey`: null keeps, "" removes; `monthlyBudget`: null keeps, 0 removes; a provider change drops the keys) / remove → settings |
 | POST | `/api/ai/connections/{id}/costs` | read the account's costs now with the stored admin key → settings (connection `cost {monthUsd, creditLeftUsd, checkedAt, error}`) |
 | POST | `/api/ai/connections/{id}/move/{up\|down}` | change the order → settings |
@@ -78,6 +78,8 @@ server restarted). Sign in again; the UI does this automatically.
 |---|---|---|
 | GET / PUT | `/api/admin/api-keys` | instance API keys (`{NAME: value}`, "" removes) |
 | GET / PUT | `/api/admin/recorder` | price recording: `{timeframe: 1Min\|5Min\|15Min, retentionHours: 1-720}`; GET also returns what is stored |
+| GET / PUT | `/api/admin/discord` | Discord notifications for the instance: `{webhookUrl, enabled, minScore: 4-5, maxAgeMinutes: 5-1440, minPrice, maxPrice}` (USD, null = no limit); `webhookUrl` null keeps, `""` removes; GET returns only `webhookHint` (last 4 characters), `lastSentAt`, `lastError` |
+| POST | `/api/admin/discord/test` | sends a test message to the saved webhook (400 with Discord's reason if it fails) |
 
 ## WebSocket `/ws`
 

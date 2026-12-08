@@ -102,7 +102,7 @@ app:
   recorder:
     # prices of symbols with a press release rated neutral or better (PriceRecorder)
     enabled: ${PRICE_RECORDER_ENABLED:true}
-    # defaults; an admin can change both under Profile → Price recording (1Min | 5Min | 15Min; 1-720 hours)
+    # defaults; an admin can change both under Settings → Price recording (1Min | 5Min | 15Min; 1-720 hours)
     timeframe: ${PRICE_RECORDER_TIMEFRAME:5Min}
     retention-hours: ${PRICE_RECORDER_RETENTION_HOURS:100}
     # how long after the release prices are recorded, and from how long before it

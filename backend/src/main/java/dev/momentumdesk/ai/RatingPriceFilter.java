@@ -106,6 +106,19 @@ public class RatingPriceFilter {
         }
     }
 
+    /**
+     * Whether a ticker of the item is priced within minUsd..maxUsd, or no ticker has a known price (like the rating).
+     * Nothing is recorded; on any error true.
+     */
+    public boolean inRange(NewsItem item, double minUsd, double maxUsd) {
+        if (!alpaca.configured() || item.symbolList().isEmpty()) return true;
+        try {
+            return decide(item.symbolList(), prices(item.symbolList()), new Range(minUsd, maxUsd)).rate();
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     private double usdPerUnit(String currency) {
         if (!"EUR".equals(currency)) return 1;
         try {

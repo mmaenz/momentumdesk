@@ -28,15 +28,12 @@ import java.util.stream.Collectors;
 public class NewsController {
     private final NewsRepository repo;
     private final NewsRatingRepository ratings;
-    private final dev.momentumdesk.ai.AiSharing sharing;
     private final NewsService service;
     private final NewsSourceSettings sourceSettings;
     private final PriceBarStore recordings;
 
     public NewsController(NewsRepository repo, NewsRatingRepository ratings, NewsService service, NewsSourceSettings sourceSettings,
-                          PriceBarStore recordings,
-                          dev.momentumdesk.ai.AiSharing sharing) {
-        this.sharing = sharing;
+                          PriceBarStore recordings) {
         this.repo = repo;
         this.ratings = ratings;
         this.service = service;
@@ -65,7 +62,7 @@ public class NewsController {
             items = taggedOnly ? repo.findBySymbolsNotEqualOrderByPublishedAtDesc("", page) : repo.findAllOrderByPublishedAtDesc(page);
         }
         Map<Long, NewsRating> mine = items.isEmpty() ? Map.of()
-                : NewsRatingRepository.pick(ratings.findVisible(CurrentUser.id(auth), sharing.enabled(),
+                : NewsRatingRepository.pick(ratings.findVisible(CurrentUser.id(auth), true,
                         items.stream().map(NewsItem::id).toList())).stream()
                 .collect(Collectors.toMap(NewsRating::newsId, Function.identity(), (a, b) -> a));
         Map<Long, String> recorded = items.isEmpty() ? Map.of() : recordings.states(items.stream().map(NewsItem::id).toList());

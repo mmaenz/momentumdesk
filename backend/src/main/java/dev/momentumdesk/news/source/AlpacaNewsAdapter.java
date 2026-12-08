@@ -53,7 +53,7 @@ public class AlpacaNewsAdapter implements NewsAdapter {
 
     @Override
     public String unavailableReason() {
-        return alpaca.configured() ? null : "needs an Alpaca API key (Profile → API keys)";
+        return alpaca.configured() ? null : "needs an Alpaca API key (Settings → API keys)";
     }
 
     /** Benzinga summaries may carry HTML, sometimes written as entities (&lt;a …&gt;): decode first, then strip. */

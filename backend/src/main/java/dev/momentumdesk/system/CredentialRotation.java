@@ -10,6 +10,8 @@ import dev.momentumdesk.broker.BrokerAccount;
 import dev.momentumdesk.broker.BrokerAccountRepository;
 import dev.momentumdesk.broker.BrokerSecrets;
 import dev.momentumdesk.broker.CredentialCipher;
+import dev.momentumdesk.notify.DiscordSettings;
+import dev.momentumdesk.notify.DiscordStore;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.event.StartupEvent;
 import io.micronaut.runtime.event.annotation.EventListener;
@@ -35,14 +37,16 @@ public class CredentialRotation {
     private final AiConnectionRepository ai;
     private final UserRepository users;
     private final BrokerAccountRepository brokers;
+    private final DiscordStore discord;
 
     public CredentialRotation(CredentialCipher cipher, SystemSettingRepository settings, AiConnectionRepository ai,
-                              UserRepository users, BrokerAccountRepository brokers) {
+                              UserRepository users, BrokerAccountRepository brokers, DiscordStore discord) {
         this.cipher = cipher;
         this.settings = settings;
         this.ai = ai;
         this.users = users;
         this.brokers = brokers;
+        this.discord = discord;
     }
 
     @EventListener
@@ -90,6 +94,11 @@ public class CredentialRotation {
             String s = secret.apply(a.apiSecretEnc());
             if (k == null && s == null) continue;
             brokers.update(a.withCredentials(k != null ? k : a.apiKeyEnc(), s != null ? s : a.apiSecretEnc(), a.apiKeyHint()));
+            n++;
+        }
+        String webhook = reseal(discord.get().webhookEnc(), DiscordSettings.AAD);
+        if (webhook != null) {
+            discord.updateWebhook(webhook);
             n++;
         }
         return n;

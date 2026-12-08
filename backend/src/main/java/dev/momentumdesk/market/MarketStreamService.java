@@ -109,7 +109,7 @@ public class MarketStreamService {
         if (old != null) old.abort();
         backoffSeconds = 2;
         if (!keys.alpacaConfigured()) {
-            status = "disabled (no Alpaca API key; add one in Profile → API keys)";
+            status = "disabled (no Alpaca API key; add one in Settings → API keys)";
             return;
         }
         connect();

@@ -216,6 +216,15 @@ export interface AiConnection {
 	billingAccount: string | null;
 	/** null = no admin key */
 	cost: AiCost | null;
+	/** other users' rating runs may use it too (your key pays, your limits apply) */
+	shared: boolean;
+}
+
+/** An AI service another user shares with everyone; status null = usable right now. */
+export interface SharedAi {
+	owner: string;
+	label: string;
+	status: string | null;
 }
 
 /** What the provider's cost API reported for the whole account (USD). */
@@ -253,13 +262,14 @@ export interface AiSettings {
 	scope: 'ALL_TAGGED' | 'MY_SYMBOLS';
 	/** ratings per UTC day over all services */
 	dailyLimit: number;
+	/** instance setting (admin): how rating runs pick among all usable services */
 	rotation: AiRotation;
-	/** instance setting (admin): each item is rated once and the rating is shown to everyone */
-	sharedRatings: boolean;
 	usedToday: number;
 	lastError: string | null;
 	lastErrorAt: string | null;
 	connections: AiConnection[];
+	/** services other users share with everyone */
+	sharedByOthers: SharedAi[];
 	providers: AiProviderInfo[];
 }
 

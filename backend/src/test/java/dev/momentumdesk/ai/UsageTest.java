@@ -56,7 +56,7 @@ class UsageTest {
     }
 
     private static AiConnection conn(long id) {
-        return new AiConnection(id, 1L, "GEMINI", null, "enc", null, null, null, null, true, (int) id, null, "DAY", null, null, null, null, null, null, null);
+        return new AiConnection(id, 1L, "GEMINI", null, "enc", null, null, null, null, true, (int) id, null, "DAY", null, null, null, null, null, null, null, true);
     }
 
     @Test

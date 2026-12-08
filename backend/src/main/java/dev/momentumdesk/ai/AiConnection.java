@@ -9,7 +9,7 @@ import io.micronaut.data.annotation.MappedEntity;
 import java.time.Instant;
 
 /**
- * One AI service a user has configured (a user can have several; they are used in turn). The API key / AWS secret is
+ * One AI service a user has configured (a user can have several; they are used in turn, shared ones by everyone). The API key / AWS secret is
  * AES-GCM encrypted. dailyLimit: optional cap for this service (e.g. a free tier's quota), null = no own cap; it counts
  * per limitPeriod (DAY or MONTH, UTC).
  */
@@ -37,7 +37,9 @@ public record AiConnection(
         @Nullable String billingAccount,
         @Nullable String lastError,
         @Nullable Instant lastErrorAt,
-        @DateCreated @Nullable Instant createdAt) {
+        @DateCreated @Nullable Instant createdAt,
+        /** other users' rating runs may use it too (the owner pays; owner's limits apply) */
+        boolean shared) {
 
     public static final String DAY = "DAY";
     public static final String MONTH = "MONTH";
@@ -64,16 +66,16 @@ public record AiConnection(
 
     public AiConnection withError(@Nullable String error) {
         return new AiConnection(id, userId, provider, model, apiKeyEnc, apiKeyHint, baseUrl, keyId, region, enabled, position,
-                dailyLimit, limitPeriod, adminKeyEnc, adminKeyHint, monthlyBudgetCents, billingAccount, error, error == null ? null : Instant.now(), createdAt);
+                dailyLimit, limitPeriod, adminKeyEnc, adminKeyHint, monthlyBudgetCents, billingAccount, error, error == null ? null : Instant.now(), createdAt, shared);
     }
 
     public AiConnection withKeys(@Nullable String apiKeyEnc, @Nullable String adminKeyEnc) {
         return new AiConnection(id, userId, provider, model, apiKeyEnc, apiKeyHint, baseUrl, keyId, region, enabled, position,
-                dailyLimit, limitPeriod, adminKeyEnc, adminKeyHint, monthlyBudgetCents, billingAccount, lastError, lastErrorAt, createdAt);
+                dailyLimit, limitPeriod, adminKeyEnc, adminKeyHint, monthlyBudgetCents, billingAccount, lastError, lastErrorAt, createdAt, shared);
     }
 
     public AiConnection withPosition(int p) {
         return new AiConnection(id, userId, provider, model, apiKeyEnc, apiKeyHint, baseUrl, keyId, region, enabled, p,
-                dailyLimit, limitPeriod, adminKeyEnc, adminKeyHint, monthlyBudgetCents, billingAccount, lastError, lastErrorAt, createdAt);
+                dailyLimit, limitPeriod, adminKeyEnc, adminKeyHint, monthlyBudgetCents, billingAccount, lastError, lastErrorAt, createdAt, shared);
     }
 }

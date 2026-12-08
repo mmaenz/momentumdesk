@@ -7,7 +7,7 @@ Micronaut Data JDBC (`@MappedEntity`). All prices and money columns are **USD**.
 |---|---|---|
 | `users` | accounts | `username` and `email` unique; `role` ADMIN/USER; `timezone` for journal/tax dates; `must_change_password`; `token_version` (in every token, raised on password change/reset → old sessions end); `cred_salt` + `cred_key` (the user's broker-key key, wrapped with PBKDF2(password) and the master key; cleared by an admin reset); `credentials_notice` (a reset deleted the broker keys, shown until confirmed) |
 | `user_settings` | per-user preferences | criteria, trading defaults, `currency` (default EUR), default broker |
-| `system_settings` | instance key/value | API keys (`secret`=true → encrypted), `NEWS_SOURCES_DISABLED`, `AI_SHARED_RATINGS` |
+| `system_settings` | instance key/value | API keys (`secret`=true → encrypted), `NEWS_SOURCES_DISABLED`, `AI_ROTATION` (`ROUND_ROBIN` / `FAILOVER`) |
 | `broker_accounts` | Alpaca/IBKR connections | `api_key_enc`, `api_secret_enc` sealed with the owner's key (`v2.user.…`, bound to `broker:<user>:<account>:key/secret`); `paper` flag |
 | `order_records` | every order sent | broker order id, status, message |
 | `watchlist_items` | watchlist | unique (user, symbol) |
@@ -15,7 +15,7 @@ Micronaut Data JDBC (`@MappedEntity`). All prices and money columns are **USD**.
 | `journal_entries` | trades | `fees`, `source` (ALPACA for imports), `external_ref` unique per user+source |
 | `symbol_fundamentals` | float cache | shares outstanding / float + source, refreshed after 7 days |
 | `news_items` | news, filings, halts | `url` unique; `symbols` like `,ABC,XYZ,`; `source_id` = adapter id; `kind`; `body` = release text (not sent to browsers); `title_key` = normalised headline for the duplicate check (`""` = checked, not comparable) |
-| `user_ai_settings` | AI rating settings per user | `auto_rate`, `scope`, `daily_limit` (all services), `rotation` (`ROUND_ROBIN` = rotate every item / `FAILOVER`), `last_error` |
+| `user_ai_settings` | AI rating settings per user | `auto_rate`, `scope`, `daily_limit` (all services), `rotation` (unused since V24: instance setting `AI_ROTATION`), `last_error` |
 | `user_ai_providers` | the user's AI services | `provider`, `model`, `api_key_enc` encrypted, `base_url` (local), `key_id` + `region` (Comprehend), `enabled`, `position` (order), `daily_limit` (own, null = none), `last_error` |
 | `news_ratings` | AI ratings | `user_id` NULL = the item's shared rating (one per item), else the user's own (unique per news + user); `rated_by` = whose AI made it (daily limits); `score` 1–5 or null with `error`; `ai_provider_id` = service that rated it |
 | `ai_provider_usage` | quota state per AI service | quota from provider headers (`quota_limit`, `quota_remaining`, `quota_window_s`, `quota_reset_at`), `learned_daily_limit` (Gemini), `exhausted_until` + reason |
@@ -46,6 +46,8 @@ Micronaut Data JDBC (`@MappedEntity`). All prices and money columns are **USD**.
 | V20 | `recording_news` (news item ↔ recorded symbol: the feed's ⏺ REC / recorded marks); running recordings extended to 96 h |
 | V21 | `recording_news.until`: each news item has its own recording window (96 h after it) |
 | V22 | `news_rating_skips` (news item, user, ticker, price): left out by the automatic rating because the price was outside the user's scanner range ±10 % |
+| V23 | `discord_channel` (one row: the instance's sealed Discord webhook URL, filters, last result) and `discord_sent` (news items already posted) |
+| V24 | `user_ai_providers.shared` (other users' runs may use the service; existing ones shared); `AI_SHARED_RATINGS` removed: ratings are always shared |
 
 **Never edit an applied migration**; add `V7__…sql`. Flyway refuses to start if an applied file changed (checksum).
 

@@ -56,16 +56,16 @@ class RatingPromptTest {
         assertFalse(AiSettingsStore.validate(conn("none", null, null, null, null), null).isEmpty());
         assertFalse(AiSettingsStore.validate(conn("gemini", null, "k", null, -1), null).isEmpty());
         // a stored key only counts for the provider it was entered for
-        AiConnection claude = new AiConnection(7L, 1L, "ANTHROPIC", null, "enc", "…abcd", null, null, null, true, 0, null, "DAY", null, null, null, null, null, null, null);
+        AiConnection claude = new AiConnection(7L, 1L, "ANTHROPIC", null, "enc", "…abcd", null, null, null, true, 0, null, "DAY", null, null, null, null, null, null, null, true);
         assertTrue(AiSettingsStore.validate(conn("claude", null, null, null, null), claude).isEmpty());
         assertFalse(AiSettingsStore.validate(conn("gemini", null, null, null, null), claude).isEmpty());
     }
 
     @Test
     void generalSettingsValidation() {
-        assertTrue(AiSettingsStore.validate(new AiSettingsStore.SettingsUpdate(true, "MY_SYMBOLS", 300, "FAILOVER")).isEmpty());
-        assertFalse(AiSettingsStore.validate(new AiSettingsStore.SettingsUpdate(null, null, null, "RANDOM")).isEmpty());
-        assertFalse(AiSettingsStore.validate(new AiSettingsStore.SettingsUpdate(null, null, 0, null)).isEmpty());
+        assertTrue(AiSettingsStore.validate(new AiSettingsStore.SettingsUpdate(true, "MY_SYMBOLS", 300)).isEmpty());
+        assertFalse(AiSettingsStore.validate(new AiSettingsStore.SettingsUpdate(null, "EVERYTHING", null)).isEmpty());
+        assertFalse(AiSettingsStore.validate(new AiSettingsStore.SettingsUpdate(null, null, 0)).isEmpty());
     }
 
     @Test

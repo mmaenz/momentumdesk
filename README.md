@@ -68,7 +68,7 @@ them out everywhere. The last administrator cannot be deleted.
 > keys are deleted. The setup script warns before the reset, and the user is told on the password page and with a
 > banner (until confirmed) to enter them again under Profile → Broker connections.
 
-API keys can be added, changed or removed later: **Profile → API keys** (admin only, instance-wide: market data,
+API keys can be added, changed or removed later: **Settings → API keys** (admin only, instance-wide: market data,
 float, SEC) and **Profile → Broker connections** (per user: Alpaca / IBKR trading accounts). Key changes take effect
 immediately; the market-data stream reconnects on its own. Secrets are stored AES-256-GCM encrypted; broker keys
 additionally with the user's password-protected key, so the server can use them only while the user is signed in with
@@ -97,6 +97,8 @@ containers. Details: [docs/operations.md](docs/operations.md#ibkr-gateways-one-p
 | Brokers | Alpaca (paper + live, REST v2) and IBKR (Client Portal Web API, parent/child bracket, auto-answers confirmation prompts) |
 | Tape | Time & sales for the selected symbol |
 | Alerts | Price above/below, checked against each streamed trade; shown as a toast and a sound |
+| Discord | Positive news posted to one channel of your Discord server (e.g. #news) via a webhook; admin, instance-wide, with score, age and price filters |
+| Menus | Click your name (top right) for **Profile** (your own settings, broker connections, AI services), **Settings** (admins: API keys, AI rotation, price recording, Discord) and **Sign out** |
 | Journal | Trades with setup tags, notes and fees; win rate, profit factor, avg win/loss, equity curve chart; one-click import of the full Alpaca execution history (FIFO round trips, safe to repeat) |
 | Tax export | Per calendar year: every closed trade with date, time, symbol, company name, quantity, prices, cost basis, proceeds, fees and profit/loss, plus totals, short/long-term split, monthly and per-symbol results. As a print-ready **PDF** or **plain CSV** (trades and summary), in USD or in EUR converted at the ECB reference rate of each trade date |
 | Account | Admin created by the setup script, sign-in with login name or email (JWT), users managed only via the setup script (forced password change on first sign-in), profile, password change, time zone, API key management; passwords hashed with PBKDF2-SHA256, keys encrypted with AES-256-GCM (broker keys with a per-user key unlocked by the password) |
@@ -168,9 +170,15 @@ Profile → **AI news rating**. Each user adds their own AI services and keys:
 You can add up to 12 AI services (any mix, e.g. three free Gemini keys plus Claude), switch each on or off, put them
 in order, test them and give each its own **daily limit** (e.g. the free-tier quota of that key).
 
-**Rotate** (tickbox, on by default): every new item goes to the **next** active service, weighted by how much of
-each one's quota is left, so the services end up evenly used and no single free plan has to rate everything. Untick
-it to use the first service for everything and the others only as fallbacks.
+**Share with other users** (tickbox per service, on by default): other users' rating runs may use the service too.
+Your key pays for those ratings, and the service's own limit and your daily limit still apply. Everyone sees, under
+*Shared by other users*, who shares which service (name and AI, never the key). A service you don't share is used only
+for news in your own scope.
+
+**Rotation** (admin, Settings → AI news rating, for the whole instance): **fair rotation** (default) spreads the items
+over all usable services, yours and the shared ones, the next one with every item, weighted by how much of each one's
+quota is left, so all services and all users who share are used evenly. **Failover** takes a user's own services first
+and the shared ones only when those fail, are paused or reach a limit.
 
 **Usage per service** (bar under each service; checked with every answer and every 10 minutes):
 
@@ -202,10 +210,9 @@ provider at the moment, so they can't be used through the Hugging Face service. 
 build of Fin-R1 in LM Studio or Ollama, added as *Local AI*. The rating prompt already asks for a trader's view of
 the item (catalyst, dilution, short-term price effect), which general models handle well.
 
-**Shared ratings** (admin tickbox in the same panel, on by default): every press release is analysed **once**, by
-the first user whose AI gets to it, and everyone sees that rating at no cost (badge tooltip: "Shared rating"). Daily
-limits only count what your own AI rated. *↻ my AI* on a shared rating rates the item with your own AI; that result
-is shown only to you. With sharing off, every user's AI rates the news for that user only.
+**Ratings are always shared**: every press release is analysed **once**, by whichever usable service gets to it, and
+everyone sees that rating (badge tooltip: "Shared rating"). A daily limit counts what your services rated, also for
+others. *↻ my AI* on a shared rating rates the item with your own services; that result is shown only to you.
 
 **Choosing a model**: *Check available models* asks the provider which models your key can use (Claude via the
 Models API, ChatGPT, Gemini, Grok, Qwen and Hugging Face via their model lists; Brave has exactly `brave` and `brave-pro`; Comprehend has no

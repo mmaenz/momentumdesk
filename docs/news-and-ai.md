@@ -93,9 +93,9 @@ contact User-Agent it requires (entered at setup).
 ## AI rating
 
 Each user adds AI services in **Profile → AI news rating** (setup asks the admin for the first one). General
-settings (auto-rate, scope, total daily limit, rotation) are in `user_ai_settings`; the services in
+settings (auto-rate, scope, total daily limit of the user's services) are in `user_ai_settings`; the services in
 `user_ai_providers` (provider, model, encrypted key, URL / AWS key ID + region, enabled, position, own daily limit,
-last error). Keys are AES-GCM encrypted and never sent to another provider: changing a service's provider drops
+`shared`, last error). The rotation is an instance setting (`AiRotation`, system setting `AI_ROTATION`, admin). Keys are AES-GCM encrypted and never sent to another provider: changing a service's provider drops
 its key.
 
 | Provider | Client | Default model | Output |
@@ -148,9 +148,14 @@ Within that selection,
 either all tagged news or only watchlist + top 20 scanner symbols, until the total daily limit (default 200, UTC
 day).
 
-**Shared ratings** (`AiSharing`, system setting `AI_SHARED_RATINGS`, default on, admin toggle `PUT /api/ai/sharing`):
-the sweep produces ratings with `user_id = NULL` (one per item, enforced by a partial unique index) and `rated_by` =
-the user whose service rated it. Items with a shared rating are skipped by every sweep; while one user's AI rates an
+**Shared ratings** (always on since V24): the sweep produces ratings with `user_id = NULL` (one per item, enforced by a
+partial unique index) and `rated_by` = the **owner of the service** that rated it (their daily limit, their key).
+
+**Shared services** (`user_ai_providers.shared`, per service, default on): a user's sweep uses `AiSettingsStore.usable`
+= the user's own services (their order) followed by the enabled services other users share (by owner, in the owner's
+order). Every user with automatic rating on is swept, also without services of their own. A service is *available*
+only while its owner is below their daily limit. `GET /api/ai/settings` lists the others' shared services
+(`sharedByOthers`: owner's display name, AI, why it is not usable right now). Items with a shared rating are skipped by every sweep; while one user's AI rates an
 item it is claimed in memory, so concurrent sweeps take other items (in shared mode a sweep fetches 4× its batch
 and skips claimed ones). Readers get their own rating if any, else the shared one (`findVisible`, `pick`); a user
 always sees shared ratings their own AI produced, even with sharing off. Shared ratings are pushed on
@@ -190,14 +195,16 @@ window at 0, Hugging Face "exceeded your monthly included credits" (until the 1s
 Levels: OK < 80 % ≤ HIGH < 100 % ≤ EXHAUSTED. A job every 10 minutes clears expired states; editing a service
 forgets what was learned; a successful *Test* clears EXHAUSTED.
 
-**Rotation** (`AiRatingService.order` → `AiUsageTracker.order`), per item:
+**Rotation** (`AiRatingService.order` → `AiUsageTracker.order`, mode from `AiRotation`), per item, over the usable
+services; one rotation state for the whole instance, so all sweeps take turns of the same rotation:
 
-* *Available* services: enabled, not paused, below their own daily limit (counted from `news_ratings.ai_provider_id`).
-* **Rotate ticked** (`rotation = ROUND_ROBIN`, default): smooth weighted round robin (as in nginx) per user. Weight
+* *Available* services: enabled, not paused, below their own limit (counted from `news_ratings.ai_provider_id`), and
+  their owner below the owner's daily limit.
+* **Fair rotation** (`ROUND_ROBIN`, default): smooth weighted round robin (as in nginx) over all usable services. Weight
   = 1 − usage (unknown usage = 1), halved again from 80 %, 0 when exhausted. Equal weights give strict turns 1, 2, 3,
   1, …; a service at 90 % gets about a tenth of the items of a fresh one. The other services follow as fallbacks.
-* **Rotate unticked** (`FAILOVER`): list order, services at 80 % and more moved to the end; the next service only
-  rates when the ones before it are unavailable or fail.
+* **Failover** (`FAILOVER`): list order (the user's own services, then the shared ones), services at 80 % and more
+  moved to the end; the next service only rates when the ones before it are unavailable or fail.
 * Overloaded (HTTP 503 "high demand", Anthropic 529; frequent on Gemini's free tier): the same request is retried
   after 3 s and 8 s, then the service pauses 1 min.
 * Errors pause only the failing service: rate limit → 2 min, bad key / config → 30 min, other → 5 min (in memory;
@@ -212,6 +219,29 @@ service fetches the page once on first rating (`""` marks a failed attempt).
 
 **Costs** are billed to the key owner. Roughly 1,000–2,500 input + ~100 output tokens per item for LLMs; Comprehend
 bills per 100 characters (minimum 300).
+
+## Discord notifications
+
+Positive news can be posted to **one Discord channel for the whole instance**, e.g. the `#news` channel of your
+team's server (Settings → Discord notifications, admin; `notify/`). It is not a per-user setting.
+
+**Setup:** in Discord, Server Settings → Integrations → Webhooks → New Webhook (needs the "Manage Webhooks"
+permission), pick the channel, give it a name/avatar if you like, Copy Webhook URL. Paste it in the panel, save,
+"Send test message". To move the posts to another channel, change the webhook's channel in Discord (the URL stays) or
+paste a new URL.
+
+- **Trigger:** every stored rating (`NewsRated`), shared or a user's own. Each item is posted **once** (`discord_sent`),
+  even if it is rated again or rated by several users.
+- **Filters:** minimum score (4 = positive and better, default; or 5 only), maximum age of the news when it is rated
+  (default 60 minutes, so a backlog after downtime doesn't flood the channel), optional price range in USD (at least one
+  ticker inside it; tickers without a known price pass, like in the rating).
+- **Message:** title with link, the AI summary, symbols, rating and catalyst. Mentions are disabled
+  (`allowed_mentions`), so news text cannot ping `@everyone`.
+- **Security:** only `https://discord.com/api/webhooks/…` URLs (also `discordapp.com`, `ptb.`/`canary.`) are accepted,
+  so the server can't be pointed at other hosts. The URL is a credential (anyone with it can post to the channel): it is
+  sealed with the master key, re-sealed on key rotation, and the API only returns its last 4 characters.
+- **Sending:** one background thread, one message after another; a rate limit (429) is retried once after Discord's
+  `Retry-After`. The last error (e.g. webhook deleted in Discord) is shown in the panel.
 
 ## UI
 
