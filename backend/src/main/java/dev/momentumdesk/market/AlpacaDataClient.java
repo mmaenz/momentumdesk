@@ -10,12 +10,18 @@ import dev.momentumdesk.system.ApiKeyService;
 import io.micronaut.json.tree.JsonNode;
 import jakarta.inject.Singleton;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 
 /** Alpaca Market Data API (works with a free account). */
 @Singleton
 public class AlpacaDataClient {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AlpacaDataClient.class);
+    /** free plans may query SIP data up to 15 minutes ago; one more minute of margin */
+    static final Duration SIP_DELAY = Duration.ofMinutes(16);
+    private static final Map<String, Duration> BAR_LENGTH = Map.of("1Min", Duration.ofMinutes(1),
+            "5Min", Duration.ofMinutes(5), "15Min", Duration.ofMinutes(15), "1Hour", Duration.ofHours(1));
     private final JsonHttp http;
     private final AppConfig.Market cfg;
     private final ApiKeyService keys;
@@ -65,8 +71,10 @@ public class AlpacaDataClient {
             @Override
             public List<Bar> bars(String symbol, String timeframe) {
                 return ChartRange.bars(timeframe, (start, tf) -> {
-                    String feed = tf.equals("1Day") ? historyFeed() : barFeed();
-                    return fetchBars(List.of(symbol), tf, start, endFor(feed), feed, h).getOrDefault(symbol, List.of());
+                    if (tf.equals("1Day")) {
+                        return fetchBars(List.of(symbol), tf, start, endFor(historyFeed()), historyFeed(), h).getOrDefault(symbol, List.of());
+                    }
+                    return chartBars(symbol, tf, start, Instant.now(), h);
                 });
             }
 
@@ -75,6 +83,51 @@ public class AlpacaDataClient {
                 return Optional.ofNullable(fetchSnapshots(List.of(symbol), h).get(symbol));
             }
         };
+    }
+
+    /**
+     * Where intraday chart bars switch from SIP to IEX on the free plan: the start of the bar that contains
+     * "now - 16 minutes". Bars before it are complete SIP bars; from it on, IEX. Alpaca aligns bars to UTC multiples
+     * of their length.
+     */
+    static Instant sipBoundary(Instant now, Duration length) {
+        long cutoff = now.minus(SIP_DELAY).toEpochMilli();
+        return Instant.ofEpochMilli(cutoff - Math.floorMod(cutoff, length.toMillis()));
+    }
+
+    /** SIP bars before the boundary, IEX bars from it on (each list sorted by time). */
+    static List<Bar> merge(List<Bar> sip, List<Bar> iex, Instant boundary) {
+        List<Bar> out = new ArrayList<>(sip.size() + iex.size());
+        for (Bar b : sip) if (b.t().isBefore(boundary)) out.add(b);
+        for (Bar b : iex) if (!b.t().isBefore(boundary)) out.add(b);
+        return out;
+    }
+
+    /**
+     * Intraday chart bars. On the free IEX feed (one exchange, ~2-3 % of the volume: thin stocks show single trades
+     * as flat dashes), everything older than 16 minutes comes from SIP, the consolidated tape of all exchanges, which
+     * free plans may query with that delay; only the newest bars are IEX. With a SIP plan everything is SIP. If SIP
+     * is refused, all bars come from IEX as before.
+     */
+    private List<Bar> chartBars(String symbol, String tf, Instant start, Instant now, Map<String, String> h) {
+        String live = barFeed();
+        Duration length = BAR_LENGTH.get(tf);
+        if (!"iex".equals(live) || length == null) {
+            return fetchBars(List.of(symbol), tf, start, endFor(live), live, h).getOrDefault(symbol, List.of());
+        }
+        Instant boundary = sipBoundary(now, length);
+        List<Bar> sip = List.of();
+        if (start.isBefore(boundary)) {
+            try {
+                sip = fetchBars(List.of(symbol), tf, start, boundary, "sip", h).getOrDefault(symbol, List.of());
+            } catch (RuntimeException e) {
+                log.debug("SIP bars of {} unavailable, using IEX: {}", symbol, e.getMessage());
+                return fetchBars(List.of(symbol), tf, start, null, "iex", h).getOrDefault(symbol, List.of());
+            }
+        }
+        Instant iexStart = start.isAfter(boundary) ? start : boundary;
+        List<Bar> iex = fetchBars(List.of(symbol), tf, iexStart, null, "iex", h).getOrDefault(symbol, List.of());
+        return merge(sip, iex, boundary);
     }
 
     public List<Mover> topGainers(int top) {

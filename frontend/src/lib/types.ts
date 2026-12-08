@@ -425,6 +425,11 @@ export interface WatchlistItem {
 	id: number;
 	symbol: string;
 	note: string | null;
+	createdAt: string | null;
+	/** USD price when added, last price and the change since then (null: unknown) */
+	addedPrice: number | null;
+	lastPrice: number | null;
+	changePct: number | null;
 }
 
 export interface SystemStatus {

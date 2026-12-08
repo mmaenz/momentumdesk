@@ -55,7 +55,10 @@ public class AlpacaBrokerConnector implements BrokerConnector {
     @Override
     public AccountInfo account() {
         JsonNode n = call("GET", "/v2/account", null);
-        return new AccountInfo(Json.text(n, "account_number"), Json.text(n, "currency"), Json.dec(n, "equity"),
+        String currency = Json.text(n, "currency");
+        // as Alpaca reports it, never assumed
+        if (currency == null || currency.isBlank()) throw new BrokerException("Alpaca did not report the account currency");
+        return new AccountInfo(Json.text(n, "account_number"), currency.trim().toUpperCase(java.util.Locale.ROOT), Json.dec(n, "equity"),
                 Json.dec(n, "cash"), Json.dec(n, "buying_power"), Json.text(n, "status"));
     }
 

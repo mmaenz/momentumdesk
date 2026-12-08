@@ -6,7 +6,7 @@
 	import { api, errorText } from '$lib/api';
 	import { auth, setSession, updateUser } from '$lib/auth.svelte';
 	import { loadSession, session } from '$lib/session.svelte';
-	import { money } from '$lib/format';
+	import { accountMoney } from '$lib/format';
 	import type { AccountInfo, BrokerAccount, BrokerType, Settings, User } from '$lib/types';
 
 	type Msg = { ok: boolean; text: string } | null;
@@ -113,7 +113,7 @@
 		tests[b.id] = 'testing…';
 		try {
 			const a = await api.get<AccountInfo>(`/api/brokers/${b.id}/account`);
-			tests[b.id] = `✓ connected · equity ${money(a.equity)} · ${a.status ?? ''}`;
+			tests[b.id] = `✓ connected · equity ${accountMoney(a.equity, a.currency)} · ${a.status ?? ''}`;
 		} catch (err) {
 			tests[b.id] = `✗ ${errorText(err)}`;
 		}

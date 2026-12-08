@@ -10,12 +10,17 @@
 	import { fx, factor } from '$lib/fx.svelte';
 	import type { Bar, Levels, Snapshot, Trade } from '$lib/types';
 
-	let { symbol, levels = {}, onprice }: { symbol: string; levels?: Levels; onprice?: (p: number) => void } = $props();
+	/** onprice: the last close and the symbol it belongs to (the caller ignores another symbol's price) */
+	let { symbol, levels = {}, onprice }: { symbol: string; levels?: Levels; onprice?: (p: number, sym: string) => void } = $props();
+	/** the symbol the loaded bars belong to: until the new symbol's bars arrive, they are still the previous one's */
+	let barsFor = '';
 
 	const FRAMES = ['1Min', '5Min', '15Min', '1Hour', '1Day'];
 	const FRAME_SEC: Record<string, number> = { '1Min': 60, '5Min': 300, '15Min': 900, '1Hour': 3600, '1Day': 86400 };
 	/** bars are re-read this often so volume and closed bars match the market exactly */
 	const RESYNC_MS = 60_000;
+	/** renew the stream subscription well before the server's 15 minutes run out */
+	const FOCUS_MS = 5 * 60_000;
 	let timeframe = $state('1Min');
 	let el: HTMLDivElement;
 	let chart = $state.raw<CandleChart | null>(null);
@@ -97,7 +102,7 @@
 			},
 			fit
 		);
-		if (bars.length) onprice?.(bars[bars.length - 1].c);
+		if (bars.length && barsFor) onprice?.(bars[bars.length - 1].c, barsFor);
 	}
 
 	let loadSeq = 0;
@@ -108,12 +113,14 @@
 			const next = await api.get<Bar[]>(`/api/market/bars/${sym}?timeframe=${tf}&broker=${brokerId}`);
 			if (seq !== loadSeq) return;
 			bars = fit ? next : merge(next);
+			barsFor = sym;
 			error = '';
 			render(fit);
 		} catch (e) {
 			if (seq !== loadSeq) return;
 			if (fit) {
 				bars = [];
+				barsFor = '';
 				render(true);
 			}
 			error = errorText(e);
@@ -240,13 +247,22 @@
 		const id = b.id;
 		lastLive = 0;
 		emptyStart = null;
+		// the previous symbol's bars must not report a price or get this symbol's live prints
+		if (barsFor !== sym) {
+			barsFor = '';
+			bars = [];
+		}
 		load(sym, tf, id, true);
 		const resync = setInterval(() => load(sym, tf, id, false), RESYNC_MS);
 		const offs: (() => void)[] = [() => clearInterval(resync), boundaries(tf)];
 
 		if (b.type === 'ALPACA') {
 			// Alpaca's realtime stream: every trade and closed minute bar (volume included)
-			api.post(`/api/market/focus/${sym}`).catch(() => {});
+			// the server keeps a symbol streaming for 15 minutes per request: renewed while the chart shows it
+			const focus = () => api.post(`/api/market/focus/${sym}`).catch(() => {});
+			focus();
+			const refocus = setInterval(focus, FOCUS_MS);
+			offs.push(() => clearInterval(refocus));
 			if (tf === '1Min') offs.push(subscribe(`/topic/bars/${sym}`, (bar: Bar) => upsert(bar)));
 			offs.push(subscribe(`/topic/trades/${sym}`, (t: Trade) => print(t.price, Date.parse(t.time), t.size, tf)));
 			// quotes keep the price moving if the stream is not running; volume comes from the stream and resyncs

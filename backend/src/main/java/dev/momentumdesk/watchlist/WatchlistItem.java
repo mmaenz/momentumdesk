@@ -7,8 +7,10 @@ import io.micronaut.data.annotation.Id;
 import io.micronaut.data.annotation.MappedEntity;
 import io.micronaut.serde.annotation.Serdeable;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
+/** addedPrice: last price (USD) when the symbol was added; null until known (filled in from history). */
 @Serdeable
 @MappedEntity("watchlist_items")
 public record WatchlistItem(
@@ -16,4 +18,5 @@ public record WatchlistItem(
         Long userId,
         String symbol,
         @Nullable String note,
-        @DateCreated @Nullable Instant createdAt) {}
+        @DateCreated @Nullable Instant createdAt,
+        @Nullable BigDecimal addedPrice) {}

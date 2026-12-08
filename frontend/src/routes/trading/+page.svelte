@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { api, errorText } from '$lib/api';
 	import { selectBroker, selectSymbol, session } from '$lib/session.svelte';
-	import { money, nyTime, price } from '$lib/format';
+	import { accountMoney, money, nyTime, price } from '$lib/format';
 	import type { AccountInfo, BrokerOrder, OrderRecord, Position } from '$lib/types';
 
 	/** follows the dashboard's global broker toggle */
@@ -100,9 +100,9 @@
 			{#if message}<div class="ok">{message}</div>{/if}
 			{#if info}
 				<div class="tiles">
-					<div><span class="muted">Equity</span><strong>{money(info.equity)}</strong></div>
-					<div><span class="muted">Cash</span><strong>{money(info.cash)}</strong></div>
-					<div><span class="muted">Buying power</span><strong>{money(info.buyingPower)}</strong></div>
+					<div><span class="muted">Equity</span><strong>{accountMoney(info.equity, info.currency)}</strong></div>
+					<div><span class="muted">Cash</span><strong>{accountMoney(info.cash, info.currency)}</strong></div>
+					<div><span class="muted">Buying power</span><strong>{accountMoney(info.buyingPower, info.currency)}</strong></div>
 					<div>
 						<span class="muted">Open P&amp;L</span>
 						<strong class:up={totalPnl > 0} class:down={totalPnl < 0}>{money(totalPnl)}</strong>

@@ -33,6 +33,19 @@ export function money(v: number | null | undefined, rateUsdPerEur?: number | nul
 	return amount(fromUsd(v, rateUsdPerEur), fx.currency);
 }
 
+/**
+ * An amount in the currency the broker reports for the account (an IBKR account in EUR: EUR), shown in the display
+ * currency; a currency without a rate (e.g. CHF) is shown as it is. No currency: the bare number, never assumed USD.
+ */
+export function accountMoney(v: number | null | undefined, currency: string | null | undefined): string {
+	if (!currency) return v == null || Number.isNaN(Number(v)) ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+	const c = currency.toUpperCase();
+	if (c === 'USD') return money(v);
+	if (c === fx.currency) return amount(v, c);
+	if (c === 'EUR' && fx.currency === 'USD' && fx.usdPerEur > 0) return amount(v == null ? v : Number(v) * fx.usdPerEur, 'USD');
+	return amount(v, c);
+}
+
 /** An amount that is already in `currency` (e.g. converted by the server). */
 export function amount(v: number | null | undefined, currency: string = fx.currency): string {
 	if (v == null || Number.isNaN(Number(v))) return '—';

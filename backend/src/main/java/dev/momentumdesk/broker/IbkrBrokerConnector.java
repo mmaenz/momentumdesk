@@ -68,10 +68,27 @@ public class IbkrBrokerConnector implements BrokerConnector, MarketData {
 
     @Override
     public AccountInfo account() {
-        call("GET", "/portfolio/accounts", null); // must be called before other portfolio endpoints
+        JsonNode accounts = call("GET", "/portfolio/accounts", null); // must be called before other portfolio endpoints
         JsonNode s = call("GET", "/portfolio/" + acct() + "/summary", null);
-        return new AccountInfo(accountId, "USD", amount(s, "netliquidation"), amount(s, "totalcashvalue"),
-                amount(s, "buyingpower"), "ACTIVE");
+        return new AccountInfo(accountId, baseCurrency(accountId, s, accounts), amount(s, "netliquidation"),
+                amount(s, "totalcashvalue"), amount(s, "buyingpower"), "ACTIVE");
+    }
+
+    /**
+     * The account's base currency as IBKR reports it, in which the summary amounts are (e.g. EUR for a European
+     * account): the summary's own currency, else the account list's. Never guessed: without one the request fails.
+     */
+    static String baseCurrency(String accountId, JsonNode summary, JsonNode accounts) {
+        String c = Json.text(Json.at(summary, "netliquidation"), "currency");
+        if (c == null || c.isBlank()) {
+            for (JsonNode a : Json.items(accounts)) {
+                if (accountId.equals(Json.text(a, "id")) || accountId.equals(Json.text(a, "accountId"))) {
+                    c = Json.text(a, "currency");
+                }
+            }
+        }
+        if (c == null || c.isBlank()) throw new BrokerException("IBKR did not report the currency of account " + accountId);
+        return c.trim().toUpperCase(java.util.Locale.ROOT);
     }
 
     private static BigDecimal amount(JsonNode summary, String key) {

@@ -165,7 +165,7 @@
 				{/if}
 			</div>
 			{#if symbol}
-				<PriceChart {symbol} {levels} onprice={(p) => (lastPrice = p)} />
+				<PriceChart {symbol} {levels} onprice={(p, s) => s === symbol && (lastPrice = p)} />
 			{:else}
 				<div class="muted empty">Pick a symbol from the scanner or type one above.</div>
 			{/if}

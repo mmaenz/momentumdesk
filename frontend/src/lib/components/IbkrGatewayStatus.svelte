@@ -17,10 +17,28 @@
 
 	let status = $state<Status | null>(null);
 	let error = $state('');
+	/** the login popup, closed 5 s after the gateway reports the login (the IBKR page shows its own confirmation) */
+	let popup: Window | null = null;
+	let closeTimer: ReturnType<typeof setTimeout> | undefined;
+	const CLOSE_AFTER_MS = 5000;
+
+	function closeLater() {
+		if (!popup || closeTimer) return;
+		const w = popup;
+		closeTimer = setTimeout(() => {
+			if (!w.closed) w.close();
+			if (popup === w) popup = null;
+			closeTimer = undefined;
+		}, CLOSE_AFTER_MS);
+	}
 
 	async function refresh() {
 		try {
 			status = await api.get<Status>('/api/ibkr/gateway/status');
+			if (status?.authenticated) {
+				closeLater();
+				loginUntil = 0;
+			}
 			error = '';
 		} catch (e) {
 			error = errorText(e);
@@ -57,24 +75,41 @@
 		document.addEventListener('visibilitychange', visible);
 		return () => {
 			stopped = true;
+			clearTimeout(closeTimer);
 			clearTimeout(timer);
 			document.removeEventListener('visibilitychange', visible);
 		};
 	});
 
+	/** a small window centred over the app (not a tab) */
+	function openPopup(): Window | null {
+		const width = 520;
+		const height = 720;
+		const left = Math.round(window.screenX + (window.outerWidth - width) / 2);
+		const top = Math.round(window.screenY + Math.max(0, (window.outerHeight - height) / 2));
+		return window.open('about:blank', 'momentumdesk-ibkr-login', `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+	}
+
 	async function login() {
 		// open the window right away (inside the click), otherwise popup blockers stop it after the await
-		const w = window.open('about:blank', '_blank');
+		const w = openPopup();
+		popup = w;
+		clearTimeout(closeTimer);
+		closeTimer = undefined;
 		loginUntil = Date.now() + 5 * 60_000;
 		try {
 			const t = await api.post<{ ticket: string; loginPort: number }>('/api/ibkr/gateway/ticket');
 			const url = `https://${location.hostname}:${t.loginPort}/_md/start?t=${encodeURIComponent(t.ticket)}`;
 			if (w) {
-				w.opener = null;
+				// The opener link stays: with w.opener = null, Chrome moves the window to a separate browsing context group
+				// on the cross-origin navigation, and the app could no longer close it. The login page is another origin
+				// (login port), so it cannot read the app either way.
 				w.location.href = url;
+				w.focus();
 			} else location.href = url;
 		} catch (e) {
 			w?.close();
+			popup = null;
 			error = errorText(e);
 		}
 	}
@@ -88,7 +123,7 @@
 			<span class="dot on"></span><span class="muted">IBKR connected</span>
 		{:else}
 			<span class="dot"></span><span class="muted">IBKR not logged in</span>
-			<button class="small primary" onclick={login} title="Opens your own IBKR gateway's login page (password + 2FA)">Log in to IBKR</button>
+			<button class="small primary" onclick={login} title="Opens your own IBKR gateway's login page (password + 2FA) in a small window; it closes 5 s after the login">Log in to IBKR</button>
 		{/if}
 	</div>
 {/if}

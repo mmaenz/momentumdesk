@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, errorText } from '$lib/api';
+	import { pct, price } from '$lib/format';
 	import type { WatchlistItem } from '$lib/types';
 
 	let { onselect, current = '' }: { onselect: (s: string) => void; current?: string } = $props();
@@ -8,8 +9,25 @@
 	let symbol = $state('');
 	let error = $state('');
 
-	const load = () => api.get<WatchlistItem[]>('/api/watchlist').then((r) => (items = r));
-	onMount(load);
+	const load = () =>
+		api
+			.get<WatchlistItem[]>('/api/watchlist')
+			.then((r) => (items = r))
+			.catch(() => {});
+	/** prices move: the change since adding is refreshed while the tab is visible */
+	const REFRESH_MS = 15_000;
+	onMount(() => {
+		load();
+		const t = setInterval(() => !document.hidden && load(), REFRESH_MS);
+		return () => clearInterval(t);
+	});
+
+	const trend = (w: WatchlistItem) => (w.changePct == null || w.changePct === 0 ? '' : w.changePct > 0 ? 'up' : 'down');
+	function hint(w: WatchlistItem) {
+		const since = w.createdAt ? new Date(w.createdAt).toLocaleString() : '';
+		if (w.addedPrice == null) return `Added ${since} · price when added not known yet`;
+		return `Added ${since} at ${price(w.addedPrice)} · now ${price(w.lastPrice)} (${pct(w.changePct, 2)})`;
+	}
 
 	async function add(sym: string) {
 		if (!sym.trim()) return;
@@ -41,8 +59,10 @@
 	{#if error}<div class="error">{error}</div>{/if}
 	<div class="list">
 		{#each items as w (w.id)}
-			<div class="item">
-				<button class="ghost sym" onclick={() => onselect(w.symbol)}>{w.symbol}</button>
+			<div class="item {trend(w)}" title={hint(w)}>
+				<button class="ghost sym" onclick={() => onselect(w.symbol)}
+					>{w.symbol}{#if w.changePct != null}<span class="chg">{pct(w.changePct)}</span>{/if}</button
+				>
 				<button class="ghost small x" onclick={() => remove(w.id)} aria-label="Remove {w.symbol}">✕</button>
 			</div>
 		{:else}
@@ -69,6 +89,25 @@
 	.sym {
 		font-family: var(--mono);
 		padding: 2px 8px;
+	}
+	.chg {
+		margin-left: 6px;
+		font-size: 11px;
+	}
+	/* green / red: up or down since the symbol was added */
+	.item.up {
+		border-color: color-mix(in srgb, var(--up) 55%, transparent);
+		background: color-mix(in srgb, var(--up) 10%, transparent);
+	}
+	.item.up .sym {
+		color: var(--up);
+	}
+	.item.down {
+		border-color: color-mix(in srgb, var(--down) 55%, transparent);
+		background: color-mix(in srgb, var(--down) 10%, transparent);
+	}
+	.item.down .sym {
+		color: var(--down);
 	}
 	.x {
 		color: var(--muted);
