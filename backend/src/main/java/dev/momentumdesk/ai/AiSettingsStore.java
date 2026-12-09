@@ -18,7 +18,7 @@ import java.util.NoSuchElementException;
  */
 @Singleton
 public class AiSettingsStore {
-    private static final String MODEL_PATTERN = "[A-Za-z0-9._:/@+-]{1,100}";
+    private static final String MODEL_PATTERN = "[A-Za-z0-9._:/@+~-]{1,100}";
     private static final String AWS_KEY_ID = "[A-Z0-9]{16,128}";
     public static final int MAX_CONNECTIONS = 12;
 

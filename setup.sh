@@ -305,9 +305,10 @@ say "${bold}AI news rating${off} ${dim}(reads every press release / filing and s
 say "${dim} change it later under Profile → AI news rating)${off}"
 say "  1) Claude (Anthropic)   2) ChatGPT (OpenAI)   3) Gemini (Google)   4) Grok (xAI)   5) Qwen (Alibaba Cloud)"
 say "  6) Hugging Face   7) Brave AI (Answers API)   8) Local AI (Ollama, LM Studio)   9) Amazon Comprehend (AWS sentiment)"
+say "  10) OpenRouter (many models, one key)"
 say "  0) none"
 say "${dim}More services can be added later under Profile → AI news rating; they are used in turn to stay within limits.${off}"
-ask AI_CHOICE "Which AI should rate news?" "0" '^[0-9]$' "enter 0-9"
+ask AI_CHOICE "Which AI should rate news?" "0" '^([0-9]|10)$' "enter 0-10"
 AI_PROVIDER=none; AI_KEY=""; AI_MODEL=""; AI_BASE_URL=""; AWS_KEY_ID=""; AWS_REGION=""
 case $AI_CHOICE in
   1) AI_PROVIDER=claude
@@ -329,6 +330,9 @@ case $AI_CHOICE in
   6) AI_PROVIDER=huggingface
      say "${dim}Token: https://huggingface.co/settings/tokens with 'Make calls to Inference Providers' (free: about \$0.10 per month).${off}"
      ask AI_MODEL "Model" "openai/gpt-oss-20b" '^[A-Za-z0-9._:/@+-]{1,100}$' "invalid model name" ;;
+  10) AI_PROVIDER=openrouter
+     say "${dim}API key: https://openrouter.ai/settings/keys (prepaid credit; models ending in :free cost nothing, limited per day).${off}"
+     ask AI_MODEL "Model" "openai/gpt-5-mini" '^[A-Za-z0-9._:/@+~-]{1,100}$' "invalid model name" ;;
   7) AI_PROVIDER=brave
      say "${dim}API key: https://api-dashboard.search.brave.com (Answers plan). Each rating runs one billed web search.${off}"
      AI_MODEL=brave ;;

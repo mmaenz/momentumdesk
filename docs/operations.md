@@ -35,7 +35,7 @@ The script:
    password (min. 12 characters),
 3. asks for optional API keys: Alpaca key/secret (+ paper or live), FMP, Finnhub, the SEC contact email, an IBKR
    account ID,
-4. asks which AI rates news: Claude, ChatGPT, Gemini, Grok, Qwen, Hugging Face, Brave AI, a local OpenAI-compatible server, Amazon Comprehend,
+4. asks which AI rates news: Claude, ChatGPT, Gemini, Grok, Qwen, OpenRouter, Hugging Face, Brave AI, a local OpenAI-compatible server, Amazon Comprehend,
    or none,
    plus its key / model / server URL / AWS region,
 5. builds all images (the native release backend unless `.env` says `BACKEND_BUILD=jvm`), starts the database,

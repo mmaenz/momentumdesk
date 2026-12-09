@@ -29,6 +29,7 @@ database.
 | `OPENAI_BASE_URL` | empty | optional OpenAI API base (`…/v1`; proxy / tests); also used for the Costs API |
 | `XAI_BASE_URL` / `XAI_MANAGEMENT_URL` | empty | optional xAI inference (`…/v1`) / Management API base |
 | `HUGGINGFACE_BASE_URL` | empty | optional Hugging Face router base (default `https://router.huggingface.co/v1`) |
+| `OPENROUTER_BASE_URL` | empty | optional OpenRouter base (default `https://openrouter.ai/api/v1`) |
 | `QWEN_BASE_URL` | empty | Alibaba Model Studio endpoint; default international (Singapore), the region with the free quota. Beijing: `https://dashscope.aliyuncs.com/compatible-mode/v1` |
 | `HTTP_PORT` | `4217` | browser port of nginx; change with `./setup.sh port` / `setup.cmd port` |
 | `HTTP_BIND` | `127.0.0.1` | interface nginx listens on: only this computer; `0.0.0.0` = your whole network (plain HTTP, see operations.md) |

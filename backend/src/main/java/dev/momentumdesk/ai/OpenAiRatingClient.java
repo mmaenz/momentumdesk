@@ -19,6 +19,7 @@ public class OpenAiRatingClient implements RatingClient {
     static final String OPENAI_URL = "https://api.openai.com/v1";
     static final String XAI_URL = "https://api.x.ai/v1";
     static final String HF_URL = "https://router.huggingface.co/v1";
+    static final String OPENROUTER_URL = "https://openrouter.ai/api/v1";
     /** Alibaba Cloud Model Studio, international (Singapore): the region with the free quota for new users */
     static final String QWEN_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
     private final AiHttp http;
@@ -27,18 +28,21 @@ public class OpenAiRatingClient implements RatingClient {
     private final String xaiBase;
     private final String hfBase;
     private final String qwenBase;
+    private final String openRouterBase;
 
     public OpenAiRatingClient(AiHttp http, JsonMapper json,
                               @io.micronaut.context.annotation.Value("${app.ai.openai-base-url:}") String openAiBase,
                               @io.micronaut.context.annotation.Value("${app.ai.xai-base-url:}") String xaiBase,
                               @io.micronaut.context.annotation.Value("${app.ai.huggingface-base-url:}") String hfBase,
-                              @io.micronaut.context.annotation.Value("${app.ai.qwen-base-url:}") String qwenBase) {
+                              @io.micronaut.context.annotation.Value("${app.ai.qwen-base-url:}") String qwenBase,
+                              @io.micronaut.context.annotation.Value("${app.ai.openrouter-base-url:}") String openRouterBase) {
         this.http = http;
         this.json = json;
         this.openAiBase = or(openAiBase, OPENAI_URL);
         this.xaiBase = or(xaiBase, XAI_URL);
         this.hfBase = or(hfBase, HF_URL);
         this.qwenBase = or(qwenBase, QWEN_URL);
+        this.openRouterBase = or(openRouterBase, OPENROUTER_URL);
     }
 
     private static String or(String configured, String fallback) {
@@ -57,6 +61,7 @@ public class OpenAiRatingClient implements RatingClient {
             case GROK -> xaiBase;
             case HUGGINGFACE -> hfBase;
             case QWEN -> qwenBase;
+            case OPENROUTER -> openRouterBase;
             default -> openAiBase;
         };
     }
@@ -67,6 +72,7 @@ public class OpenAiRatingClient implements RatingClient {
             case GROK -> "Grok";
             case HUGGINGFACE -> "Hugging Face";
             case QWEN -> "Qwen";
+            case OPENROUTER -> "OpenRouter";
             default -> "OpenAI";
         };
     }
@@ -75,6 +81,18 @@ public class OpenAiRatingClient implements RatingClient {
     static boolean isQwenTextModel(String id) {
         String m = id.toLowerCase(java.util.Locale.ROOT);
         return (m.startsWith("qwen") || m.startsWith("qwq")) && !m.matches(".*(vl|image|audio|omni|tts|asr|embed|ocr|mt-|coder|realtime|livetranslate).*");
+    }
+
+    /**
+     * OpenRouter models that answer text through chat completions: no image / audio output, no batch-only variants.
+     */
+    static boolean isOpenRouterTextModel(JsonNode m) {
+        String id = Json.text(m, "id");
+        if (id == null || id.endsWith(":batch")) return false;
+        List<String> out = Json.items(Json.at(m, "architecture"), "output_modalities").stream().map(JsonNode::coerceStringValue).toList();
+        if (!out.isEmpty() && !out.equals(List.of("text"))) return false;
+        List<String> endpoints = Json.items(m, "endpoints").stream().map(JsonNode::coerceStringValue).toList();
+        return endpoints.isEmpty() || endpoints.contains("/api/v1/chat/completions");
     }
 
     /** Grok text models (no image, video or voice models). */
@@ -86,7 +104,7 @@ public class OpenAiRatingClient implements RatingClient {
     @Override
     public boolean supports(AiProvider provider) {
         return provider == AiProvider.OPENAI || provider == AiProvider.GROK || provider == AiProvider.HUGGINGFACE
-                || provider == AiProvider.QWEN || provider == AiProvider.LOCAL;
+                || provider == AiProvider.QWEN || provider == AiProvider.OPENROUTER || provider == AiProvider.LOCAL;
     }
 
     /** Text models that can rate (chat completions); the list also contains audio, image, embedding, … models. */
@@ -115,6 +133,7 @@ public class OpenAiRatingClient implements RatingClient {
         }
         return Json.items(res, "data").stream()
                 .filter(m -> Json.text(m, "id") != null && switch (p) {
+                    case OPENROUTER -> isOpenRouterTextModel(m);
                     case GROK -> isGrokTextModel(Json.text(m, "id"));
                     case OPENAI -> isChatModel(Json.text(m, "id"));
                     case QWEN -> isQwenTextModel(Json.text(m, "id"));
@@ -136,7 +155,11 @@ public class OpenAiRatingClient implements RatingClient {
         body.put("messages", List.of(
                 Map.of("role", "system", "content", strict ? system : system + "\n\n" + RatingPrompt.JSON_ONLY),
                 Map.of("role", "user", "content", user)));
-        if (local || c.provider() == AiProvider.HUGGINGFACE) {
+        if (c.provider() == AiProvider.OPENROUTER) {
+            // forwarded to models with structured outputs, silently dropped for the others (they follow the instruction)
+            body.put("response_format", Map.of("type", "json_schema",
+                    "json_schema", Map.of("name", "news_rating", "strict", true, "schema", RatingPrompt.schema())));
+        } else if (local || c.provider() == AiProvider.HUGGINGFACE) {
             body.put("temperature", 0);
             body.put("stream", false);
         } else if (c.provider() == AiProvider.QWEN) {
@@ -148,6 +171,7 @@ public class OpenAiRatingClient implements RatingClient {
         }
         Map<String, String> headers = new HashMap<>();
         if (c.apiKey() != null && !c.apiKey().isBlank()) headers.put("Authorization", "Bearer " + c.apiKey());
+        if (c.provider() == AiProvider.OPENROUTER) headers.put("X-Title", "MomentumDesk"); // app name in OpenRouter's activity log
         JsonNode res = http.post(name, base.replaceAll("/+$", "") + "/chat/completions", headers, body, local ? 180 : 90);
         List<JsonNode> choices = Json.items(res, "choices");
         if (choices.isEmpty()) throw new AiException(AiException.Kind.BAD_ANSWER, name + " returned no choices");

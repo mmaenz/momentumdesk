@@ -19,6 +19,12 @@ public enum AiProvider {
      */
     HUGGINGFACE("Hugging Face", "openai/gpt-oss-20b", true, false, List.of("openai/gpt-oss-20b", "openai/gpt-oss-120b",
             "meta-llama/Llama-3.3-70B-Instruct", "Qwen/Qwen3-235B-A22B-Instruct-2507")),
+    /**
+     * OpenRouter: one key and one prepaid balance for models of many labs (OpenAI, Anthropic, Google, DeepSeek, Meta …)
+     * through an OpenAI-compatible API. Models with structured outputs get the JSON schema; the rest the instruction.
+     */
+    OPENROUTER("OpenRouter", "openai/gpt-5-mini", true, false, List.of("openai/gpt-5-mini", "anthropic/claude-haiku-5.5",
+            "deepseek/deepseek-v4.1-flash", "openai/gpt-oss-120b")),
     /** Qwen via Alibaba Cloud Model Studio (international endpoint, Singapore), OpenAI-compatible, JSON mode. */
     QWEN("Qwen (Alibaba Cloud)", "qwen-plus", true, false, List.of("qwen-plus", "qwen-flash", "qwen3-max")),
     /**
@@ -67,6 +73,7 @@ public enum AiProvider {
             case "GEMINI", "GOOGLE" -> GEMINI;
             case "GROK", "XAI", "X_AI" -> GROK;
             case "HUGGINGFACE", "HUGGING_FACE", "HF" -> HUGGINGFACE;
+            case "OPENROUTER", "OPEN_ROUTER" -> OPENROUTER;
             case "QWEN", "ALIBABA", "DASHSCOPE", "MODEL_STUDIO" -> QWEN;
             case "LOCAL", "OLLAMA" -> LOCAL;
             case "BRAVE", "ASK_BRAVE", "BRAVE_AI" -> BRAVE;
