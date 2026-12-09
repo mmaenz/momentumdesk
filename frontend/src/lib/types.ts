@@ -169,6 +169,7 @@ export type AiProviderId =
 	| 'GROK'
 	| 'HUGGINGFACE'
 	| 'QWEN'
+	| 'OPENROUTER'
 	| 'BRAVE'
 	| 'LOCAL';
 

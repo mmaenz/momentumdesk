@@ -26,7 +26,7 @@ import java.util.*;
  * One-off command that creates the first administrator: {@code momentum-desk setup}.
  * Reads "key=base64(value)" lines from stdin (so passwords never appear on a command line) and exits.
  * Keys: displayName, username, email, password, secContact, alpacaKey, alpacaSecret, alpacaPaper,
- * fmpKey, finnhubKey, ibkrAccountId, aiProvider (claude|openai|gemini|grok|qwen|huggingface|brave|local|comprehend|none), aiKey, aiModel, aiBaseUrl,
+ * fmpKey, finnhubKey, ibkrAccountId, aiProvider (claude|openai|gemini|grok|qwen|openrouter|huggingface|brave|local|comprehend|none), aiKey, aiModel, aiBaseUrl,
  * awsKeyId, awsRegion (Comprehend: aiKey is the AWS secret access key).
  * Exit codes: 0 ok, 2 invalid input, 3 already set up.
  */

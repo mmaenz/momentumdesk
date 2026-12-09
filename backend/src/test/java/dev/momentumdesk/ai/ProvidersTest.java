@@ -14,6 +14,31 @@ class ProvidersTest {
         assertTrue(AiProvider.GROK.hasBillingApi());
         assertTrue(AiProvider.ANTHROPIC.hasBillingApi());
         assertFalse(AiProvider.QWEN.hasBillingApi());
+        assertEquals(AiProvider.OPENROUTER, AiProvider.parse("open_router"));
+        assertFalse(AiProvider.OPENROUTER.hasBillingApi());
+    }
+
+    @Test
+    void openRouterFreeModelDailyLimitIsAQuotaUntilMidnightUtc() {
+        AiException e = AiException.forStatus(429, "OpenRouter",
+                "{\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day\",\"code\":429}}");
+        assertEquals(AiException.Kind.QUOTA, e.kind);
+        assertEquals(AiException.startOfNextDayUtc(), e.until);
+        assertEquals(AiException.Kind.QUOTA, AiException.forStatus(402, "OpenRouter", "{\"error\":{\"message\":\"Insufficient credits\"}}").kind);
+    }
+
+    @Test
+    void openRouterListsTextChatModelsOnly() {
+        var json = io.micronaut.json.JsonMapper.createDefault();
+        java.util.function.Function<String, io.micronaut.json.tree.JsonNode> node = s -> {
+            try { return json.readValue(s, io.micronaut.json.tree.JsonNode.class); } catch (java.io.IOException x) { throw new RuntimeException(x); }
+        };
+        assertTrue(OpenAiRatingClient.isOpenRouterTextModel(node.apply(
+                "{\"id\":\"openai/gpt-5-mini\",\"architecture\":{\"output_modalities\":[\"text\"]},\"endpoints\":[\"/api/v1/chat/completions\"]}")));
+        assertFalse(OpenAiRatingClient.isOpenRouterTextModel(node.apply(
+                "{\"id\":\"google/gemini-nano-banana-3\",\"architecture\":{\"output_modalities\":[\"image\",\"text\"]}}")));
+        assertFalse(OpenAiRatingClient.isOpenRouterTextModel(node.apply(
+                "{\"id\":\"openai/gpt-5-mini:batch\",\"architecture\":{\"output_modalities\":[\"text\"]}}")));
     }
 
     @Test

@@ -36,7 +36,7 @@
 	let formMsg = $state('');
 
 	// models offered by the provider for this key (Claude, ChatGPT, Gemini; Brave has a fixed pair)
-	const LISTABLE: AiProviderId[] = ['ANTHROPIC', 'OPENAI', 'GEMINI', 'GROK', 'HUGGINGFACE', 'QWEN', 'BRAVE'];
+	const LISTABLE: AiProviderId[] = ['ANTHROPIC', 'OPENAI', 'GEMINI', 'GROK', 'HUGGINGFACE', 'QWEN', 'OPENROUTER', 'BRAVE'];
 	let modelOptions = $state<AiModelOption[] | null>(null);
 	let modelsFor = $state('');
 	let modelsLoading = $state(false);
@@ -60,6 +60,7 @@
 		GROK: ['console.x.ai', 'https://console.x.ai'],
 		HUGGINGFACE: ['huggingface.co → Access Tokens', 'https://huggingface.co/settings/tokens'],
 		QWEN: ['Alibaba Cloud Model Studio', 'https://modelstudio.console.alibabacloud.com/'],
+		OPENROUTER: ['openrouter.ai → Keys', 'https://openrouter.ai/settings/keys'],
 		BRAVE: ['api-dashboard.search.brave.com', 'https://api-dashboard.search.brave.com'],
 		COMPREHEND: ['the AWS IAM console', 'https://console.aws.amazon.com/iam/home#/users']
 	};
@@ -494,6 +495,13 @@
 						Alibaba Cloud Model Studio, international region (Singapore). New accounts get a free quota per model (typically
 						1 million tokens, valid for a limited time); switch on <em>Free quota only</em> in Model Studio to never be billed:
 						the service is then left out when a model's quota is used up.
+					</p>
+				{:else if provider === 'OPENROUTER'}
+					<p class="muted hint">
+						OpenRouter gives one key and one prepaid balance for models of many labs (OpenAI, Anthropic, Google, DeepSeek,
+						Meta …). Models whose id ends in <code>:free</code> cost nothing but are limited per day (more after buying
+						credit); when the limit or the credit is used up, the service is left out until midnight UTC or until you top up.
+						Set a credit limit on the key in OpenRouter to cap spending.
 					</p>
 				{:else if provider === 'GROK'}
 					<p class="muted hint">

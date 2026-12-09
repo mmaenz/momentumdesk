@@ -322,9 +322,10 @@ Write-Host "AI news rating " -ForegroundColor White -NoNewline
 Dim "(scores every press release / filing 1 very negative ... 5 very positive; change later under Profile)"
 Write-Host "  1) Claude (Anthropic)   2) ChatGPT (OpenAI)   3) Gemini (Google)   4) Grok (xAI)   5) Qwen (Alibaba Cloud)"
 Write-Host "  6) Hugging Face   7) Brave AI (Answers API)   8) Local AI (Ollama, LM Studio)   9) Amazon Comprehend (AWS sentiment)"
+Write-Host "  10) OpenRouter (many models, one key)"
 Write-Host "  0) none"
 Dim "More services can be added later under Profile -> AI news rating; they are used in turn to stay within limits."
-$aiChoice = Ask "Which AI should rate news?" '0' '^[0-9]$' 'enter 0-9'
+$aiChoice = Ask "Which AI should rate news?" '0' '^([0-9]|10)$' 'enter 0-10'
 $aiProvider = 'none'; $aiKey = ''; $aiModel = ''; $aiBaseUrl = ''; $awsKeyId = ''; $awsRegion = ''
 $modelPattern = '^[A-Za-z0-9._:/@+-]{1,100}$'
 switch ($aiChoice) {
@@ -341,6 +342,8 @@ switch ($aiChoice) {
           $aiModel = Ask "Model" 'qwen-plus' $modelPattern 'invalid model name' }
     '6' { $aiProvider = 'huggingface'; Dim "Token: https://huggingface.co/settings/tokens with 'Make calls to Inference Providers' (free: about `$0.10 per month)."
           $aiModel = Ask "Model" 'openai/gpt-oss-20b' $modelPattern 'invalid model name' }
+    '10' { $aiProvider = 'openrouter'; Dim "API key: https://openrouter.ai/settings/keys (prepaid credit; models ending in :free cost nothing, limited per day)."
+          $aiModel = Ask "Model" 'openai/gpt-5-mini' '^[A-Za-z0-9._:/@+~-]{1,100}$' 'invalid model name' }
     '7' { $aiProvider = 'brave'; Dim "API key: https://api-dashboard.search.brave.com (Answers plan). Each rating runs one billed web search."
           $aiModel = 'brave' }
     '8' { $aiProvider = 'local'; Dim "Any OpenAI-compatible server. Ollama on this computer: http://host.docker.internal:11434/v1"

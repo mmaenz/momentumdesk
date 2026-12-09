@@ -127,6 +127,7 @@ app:
     huggingface-base-url: ${HUGGINGFACE_BASE_URL:}
     # Alibaba Cloud Model Studio; default Singapore (free quota). Beijing: https://dashscope.aliyuncs.com/compatible-mode/v1
     qwen-base-url: ${QWEN_BASE_URL:}
+    openrouter-base-url: ${OPENROUTER_BASE_URL:}
 
   alpaca:
     paper-url: https://paper-api.alpaca.markets

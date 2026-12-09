@@ -51,6 +51,10 @@ public class AiException extends RuntimeException {
                 .toInstant(java.time.ZoneOffset.UTC);
     }
 
+    static java.time.Instant startOfNextDayUtc() {
+        return java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1).atStartOfDay().toInstant(java.time.ZoneOffset.UTC);
+    }
+
     public static AiException forStatus(int status, String provider, String body) {
         String detail = body == null ? "" : body.replaceAll("\\s+", " ").strip();
         if (detail.length() > 200) detail = detail.substring(0, 200) + "…";
@@ -72,6 +76,10 @@ public class AiException extends RuntimeException {
         if ((status == 403 || status == 429) && (lower.contains("doesn't have any credits") || lower.contains("does not have any credits")
                 || lower.contains("ran out of credits") || lower.contains("out of credits") || lower.contains("spending limit"))) {
             return quota(provider + ": no credits left", null, null);
+        }
+        // OpenRouter: free models allow a number of requests per day (more after buying credit), reset at 00:00 UTC
+        if (status == 429 && lower.contains("free-models-per-day")) {
+            return quota(provider + ": daily limit of free-model requests used up", startOfNextDayUtc(), null);
         }
         if (status == 429 && b.contains("PerDay")) {
             java.util.regex.Matcher m = QUOTA_VALUE.matcher(b);

@@ -46,7 +46,7 @@ The setup script:
 2. asks for the **web port** (default 4217) and the administrator's **name, login name, email and password**,
 3. asks for API keys, all optional (press Enter to skip): Alpaca key + secret (market data and a paper/live broker
    connection), FMP, Finnhub, the SEC contact email and an IBKR account ID,
-4. asks which AI should rate news (Claude, ChatGPT, Gemini, Grok, Qwen, Hugging Face, Brave AI, a local OpenAI-compatible server, Amazon
+4. asks which AI should rate news (Claude, ChatGPT, Gemini, Grok, Qwen, OpenRouter, Hugging Face, Brave AI, a local OpenAI-compatible server, Amazon
    Comprehend, or none; more services can be added later and are used in turn), with its API key, model and (local only) server URL, or for Comprehend the AWS access key ID, secret and region,
 5. builds the images, creates the administrator and starts everything on http://localhost:4217.
 
@@ -92,7 +92,7 @@ containers. Details: [docs/operations.md](docs/operations.md#ibkr-gateways-one-p
 | Broker toggle | dashboard switch between your Alpaca and IBKR accounts (the first one added is the default); chart bars, quotes, tape and orders all come from the selected broker's market |
 | Charts | 1m/5m/15m/1h/1D candles (wheel zoom, drag pan, double-click fit), volume, EMA 9/20, session VWAP, Bollinger Bands (20, 2), MACD (12, 26, 9) panel, live updates from trades/bars, entry/stop/target lines from the order ticket; times are New York time, with a New York clock, session status and countdown next to the chart |
 | Catalysts | 12 news adapters: press-release wires, SEC filings, Nasdaq/NYSE trading halts, Benzinga, Yahoo Finance and the Alpaca news API, with tickers extracted automatically (see [News sources](#news-sources)) |
-| AI news rating | Each user adds one or more AI services (Claude, ChatGPT, Gemini, Grok, Qwen, Hugging Face, Brave AI, a local model, Amazon Comprehend), rotated item by item to stay within free-plan limits; every tagged item is read and scored 1 (very negative) to 5 (very positive) with the catalyst type and a one-line summary. Badges on the news feed and in the scanner's catalyst column; filter by rating |
+| AI news rating | Each user adds one or more AI services (Claude, ChatGPT, Gemini, Grok, Qwen, OpenRouter, Hugging Face, Brave AI, a local model, Amazon Comprehend), rotated item by item to stay within free-plan limits; every tagged item is read and scored 1 (very negative) to 5 (very positive) with the catalyst type and a one-line summary. Badges on the news feed and in the scanner's catalyst column; filter by rating |
 | Orders | Limit/market entries with **stop loss** and **take profit** (bracket, or OTO when only one is set), risk-based position sizing, flatten, cancel, DAY/GTC, pre/after-hours. Optional hotkeys: Shift+B, Shift+S, Shift+F |
 | Brokers | Alpaca (paper + live, REST v2) and IBKR (Client Portal Web API, parent/child bracket, auto-answers confirmation prompts) |
 | Tape | Time & sales for the selected symbol |
@@ -159,6 +159,7 @@ Profile → **AI news rating**. Each user adds their own AI services and keys:
 | ChatGPT (OpenAI) | `gpt-5-mini` | Chat Completions with a strict JSON schema |
 | Grok (xAI) | `grok-4.3` (`grok-4.7` most capable) | OpenAI-compatible API at `api.x.ai` with a strict JSON schema; billed from prepaid credit |
 | Qwen (Alibaba Cloud) | `qwen-plus` (`qwen-flash` cheaper) | Model Studio, international region (Singapore). New accounts get a free quota per model (typically 1 M tokens, time-limited); turn on *Free quota only* in Model Studio to never be billed. JSON mode |
+| OpenRouter | `openai/gpt-5-mini` | one key and one prepaid balance for models of many labs (OpenAI, Anthropic, Google, DeepSeek, Meta …), OpenAI-compatible. Models with structured outputs get the JSON schema, the others the instruction. `:free` models cost nothing but are limited per day; a used-up limit pauses the service until 00:00 UTC, no credit (402) until you top up |
 | Hugging Face | `openai/gpt-oss-20b` | Inference Providers: one token, many open models served by partners. Free accounts get about **$0.10 per month** (PRO $2 + pay-as-you-go), so it is a small extra, not a main service. JSON by instruction |
 | Gemini (Google) | `auto`: newest stable Flash model your key can use (Google has no default model; a fixed name like `gemini-3.5-flash-lite` also works) | `generateContent` with a response schema |
 | Brave AI | `brave` (`brave-pro` for deeper research) | the AI behind Brave Search, via the official [Answers API](https://api-dashboard.search.brave.com) (`/res/v1/chat/completions`). Needs a key with the **Answers plan**; every rating runs one web search, billed by Brave. The API takes a single message and no response schema, so the format is requested in the prompt; an answer that doesn't parse is handed to your next service |
@@ -203,7 +204,7 @@ month. For Grok it also reads the **prepaid credit left**; without a budget the 
 and a team without credit is left out. Notes: the whole account is counted, not only this app; Claude's cost data
 arrives about 4 hours late; an admin key can manage the whole account, so it is stored encrypted and used only for
 this. Claude Code's `/usage` shows the limits of a Claude *subscription*, which the API has no equivalent of.
-Gemini, Qwen and Hugging Face have no cost API for keys: they are tracked by their errors and your own limit.
+Gemini, Qwen, OpenRouter and Hugging Face have no cost API for keys: they are tracked by their errors and your own limit.
 
 **A finance-specific model?** Finance-tuned open models (e.g. Fin-R1) are not served by any Hugging Face inference
 provider at the moment, so they can't be used through the Hugging Face service. They can run locally: e.g. a GGUF
@@ -215,7 +216,7 @@ everyone sees that rating (badge tooltip: "Shared rating"). A daily limit counts
 others. *↻ my AI* on a shared rating rates the item with your own services; that result is shown only to you.
 
 **Choosing a model**: *Check available models* asks the provider which models your key can use (Claude via the
-Models API, ChatGPT, Gemini, Grok, Qwen and Hugging Face via their model lists; Brave has exactly `brave` and `brave-pro`; Comprehend has no
+Models API, ChatGPT, Gemini, Grok, Qwen, OpenRouter and Hugging Face via their model lists; Brave has exactly `brave` and `brave-pro`; Comprehend has no
 models; local servers are not asked). Pick one from the list or enter any model ID.
 
 Either way, a service that fails is skipped automatically and the next one rates the item: rate limit (HTTP 429) →
@@ -269,7 +270,7 @@ Each user's criteria are applied to this list on request, and browsers get a Web
 browser ──► nginx (ingress :4217) ──► /api, /ws ──► Micronaut (native, :8080 internal) ──► PostgreSQL
                 │                                     ├─► Alpaca market data REST + WebSocket
                 └─ static Svelte UI                   ├─► SEC EDGAR / newswire RSS / halts / FMP / Finnhub
-                                                      ├─► Claude / OpenAI / Gemini / Grok / Qwen / HF / Brave / Comprehend / local (per user)
+                                                      ├─► Claude / OpenAI / Gemini / Grok / Qwen / OpenRouter / HF / Brave / Comprehend / local (per user)
                                                       ├─► Alpaca Trading API
                                                       └─► IBKR gateway per user ◄── gateway-manager (Docker socket)
 ```
