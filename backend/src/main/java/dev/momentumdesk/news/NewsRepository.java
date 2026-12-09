@@ -33,7 +33,7 @@ public interface NewsRepository extends CrudRepository<NewsItem, Long> {
 
     List<NewsItem> findByPublishedAtGreaterThan(Instant since);
 
-    void deleteByPublishedAtLessThan(Instant before);
+    int deleteByPublishedAtLessThan(Instant before);
 
     /**
      * Possible copies of a release: same normalised headline, or one cut off (prefix of at least 50 characters), within

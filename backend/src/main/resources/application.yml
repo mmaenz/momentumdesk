@@ -97,7 +97,8 @@ app:
   news:
     # Sources are adapters (news/source/*Adapter.java), each with its own poll interval; enable or disable them
     # under News → Sources (admin).
-    retention-days: 14
+    # Older news is not stored, is deleted (checked every 15 minutes) and is never rated by the AI
+    max-age-hours: ${NEWS_MAX_AGE_HOURS:72}
 
   recorder:
     # prices of symbols with a press release rated neutral or better (PriceRecorder)
@@ -111,7 +112,7 @@ app:
 
   ai:
     # Unrated news up to this many hours old is still rated (newest first, so a backlog after downtime follows the fresh
-    # items, within each user's daily limits); at most news.retention-days
+    # items, within each user's daily limits); at most news.max-age-hours
     rating-backlog-hours: ${AI_RATING_BACKLOG_HOURS:12}
     # Optional: route Claude requests through a proxy / gateway. Empty = https://api.anthropic.com
     anthropic-base-url: ${ANTHROPIC_BASE_URL:}

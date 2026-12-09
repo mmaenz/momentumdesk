@@ -18,7 +18,12 @@ public class AppConfig {
 
 
     /** Sources are NewsAdapter beans (news.source package). */
-    public record News(int retentionDays) {}
+    /** maxAgeHours: older news is not stored, is deleted, and is never rated by the AI */
+    public record News(int maxAgeHours) {
+        public java.time.Duration maxAge() {
+            return java.time.Duration.ofHours(Math.max(1, maxAgeHours));
+        }
+    }
 
     public record Brokers(String alpacaPaperUrl, String alpacaLiveUrl, String ibkrGatewayUrl,
                           boolean ibkrTrustSelfSigned, int ibkrMaxReplyConfirmations) {}
@@ -37,7 +42,7 @@ public class AppConfig {
             @Value("${app.market.stream-symbol-limit:30}") int streamSymbolLimit,
             @Value("${app.scanner.candidate-limit:100}") int candidateLimit,
             @Value("${app.fundamentals.cache-days:7}") int cacheDays,
-            @Value("${app.news.retention-days:14}") int retentionDays,
+            @Value("${app.news.max-age-hours:72}") int newsMaxAgeHours,
             @Value("${app.alpaca.paper-url}") String paperUrl,
             @Value("${app.alpaca.live-url}") String liveUrl,
             @Value("${app.ibkr.gateway-url}") String gatewayUrl,
@@ -46,7 +51,7 @@ public class AppConfig {
         this.market = new Market(dataUrl, streamUrl, snapshotFeed, historyFeed, streamSymbolLimit);
         this.scannerCandidateLimit = candidateLimit;
         this.fundamentals = new Fundamentals(cacheDays);
-        this.news = new News(retentionDays);
+        this.news = new News(newsMaxAgeHours);
         this.brokers = new Brokers(paperUrl, liveUrl, gatewayUrl, trustSelfSigned, maxReplies);
     }
 

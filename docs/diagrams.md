@@ -562,7 +562,7 @@ stateDiagram-v2
   Recording --> Recording: every 60 s bars fetched and saved
   Recording --> Recorded: 96 h after publication
   Recorded --> [*]: recording row deleted after expiry (100 h)
-  NotRecorded --> [*]: news purged after 14 days
+  NotRecorded --> [*]: news deleted after 72 hours
   note right of Recording
     feed mark: ⏺ REC (same for every user)
     viewing or signing in does not stop it

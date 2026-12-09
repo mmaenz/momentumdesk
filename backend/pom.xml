@@ -154,6 +154,11 @@
             <!-- the app needs ~50 MB of heap; without a cap the native image grows to a share of the host's RAM.
                  Override at run time with -Xmx…, e.g. command: ["-Xmx256m"] in docker-compose.yml -->
             <buildArg>-R:MaxHeapSize=160m</buildArg>
+            <!-- Netty frees direct buffers on Java 25 through Arena.ofShared (CleanerJava25); without this the native
+                 image fails large responses with "Support for Arena.ofShared is not active" -->
+            <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
+            <buildArg>-H:+SharedArenaSupport</buildArg>
+            <buildArg>-H:-UnlockExperimentalVMOptions</buildArg>
           </buildArgs>
         </configuration>
       </plugin>
