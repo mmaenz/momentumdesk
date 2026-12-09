@@ -40,7 +40,8 @@ database.
 | `PRICE_RECORDER_RETENTION_HOURS` | `100` | default expiry of stored bars (1–720 h; deleted by a database trigger and hourly); an admin's choice wins |
 | `PRICE_RECORDER_HOURS` | `96` | how long after the release prices are recorded (for everyone, viewed or not) |
 | `PRICE_RECORDER_MINUTES_BEFORE` | `120` | and from how long before it |
-| `AI_RATING_BACKLOG_HOURS` | `12` | unrated news up to this age (hours) is still rated automatically, newest first (at most the news retention) |
+| `NEWS_MAX_AGE_HOURS` | `72` | news older than this (hours, by publication time) is not stored, is deleted, and is never rated by the AI |
+| `AI_RATING_BACKLOG_HOURS` | `12` | unrated news up to this age (hours) is still rated automatically, newest first (at most `NEWS_MAX_AGE_HOURS`) |
 | `ALPACA_NEWS_STREAM_URL` | `wss://stream.data.alpaca.markets/v1beta1/news` | Alpaca live news stream |
 | `ALPACA_STREAM_SYMBOL_LIMIT` | `30` | symbols streamed at once (free plan limit) |
 | `ALPACA_DATA_URL` | `https://data.alpaca.markets` | market-data REST base |

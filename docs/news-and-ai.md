@@ -126,7 +126,7 @@ capped at 2, because cheerful wording of an offering is still dilution. Text is 
 5,000). Use an IAM user that may only call `comprehend:DetectSentiment`.
 
 **Sweep and limits**: every 15 s, per user with auto-rate on: up to 6 items, newest first, from the last 12 hours
-(`AI_RATING_BACKLOG_HOURS`, at most the news retention: a backlog after downtime is rated once the fresh items are done;
+(`AI_RATING_BACKLOG_HOURS`, at most `NEWS_MAX_AGE_HOURS` = 72 h, past which news is neither stored nor rated: a backlog after downtime is rated once the fresh items are done;
 older news is rarely still tradeable). Only press releases, Alpaca news and SEC 8-K filings with a relevant Item are
 rated automatically (`NewsRepository.AUTO_RATED`): other news feeds (Benzinga RSS, Yahoo), other filings (6-K, S-1,
 424B…) and halts only with the "AI rate" button.

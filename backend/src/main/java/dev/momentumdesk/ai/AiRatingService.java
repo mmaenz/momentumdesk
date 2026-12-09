@@ -48,9 +48,11 @@ public class AiRatingService {
     private static final Logger log = LoggerFactory.getLogger(AiRatingService.class);
     /**
      * How far back unrated items are still rated: newest first, so a backlog (e.g. after downtime) is worked off once
-     * the fresh news is done, within the daily limits. app.ai.rating-backlog-hours (12), at most the news retention.
+     * the fresh news is done, within the daily limits. app.ai.rating-backlog-hours (12), at most app.news.max-age-hours (72).
      */
     private final Duration window;
+    /** older news is never rated (app.news.max-age-hours) */
+    private final Duration maxAge;
     static final int PER_SWEEP = 6;
     /** waits before retrying an overloaded service; after the last one the service is paused briefly */
     static final Duration[] OVERLOAD_RETRIES = {Duration.ofSeconds(3), Duration.ofSeconds(8)};
@@ -94,13 +96,14 @@ public class AiRatingService {
                            NewsRepository news, List<RatingClient> clients, JsonMapper json, Hub hub, NewsHttp http,
                            WatchlistRepository watchlist, BeanProvider<ScannerService> scanner, AiRotation rotation, AiUsageTracker usage,
                            @Value("${app.ai.rating-backlog-hours:12}") int backlogHours,
-                           @Value("${app.news.retention-days:14}") int retentionDays,
+                           @Value("${app.news.max-age-hours:72}") int newsMaxAgeHours,
                            ApplicationEventPublisher<NewsRated> events, RatingPriceFilter priceFilter,
                            dev.momentumdesk.auth.UserRepository users) {
         this.users = users;
         this.events = events;
         this.priceFilter = priceFilter;
-        this.window = Duration.ofHours(Math.max(1, Math.min(backlogHours, retentionDays * 24L)));
+        this.maxAge = Duration.ofHours(Math.max(1, newsMaxAgeHours));
+        this.window = Duration.ofHours(Math.max(1, Math.min(backlogHours, newsMaxAgeHours)));
         this.rotation = rotation;
         this.usage = usage;
         this.store = store;
@@ -346,6 +349,9 @@ public class AiRatingService {
             throw new AiException(AiException.Kind.CONFIG, "No AI service configured (Profile → AI news rating)");
         }
         NewsItem item = news.findById(newsId).orElseThrow(() -> new NoSuchElementException("news item not found"));
+        if (item.publishedAt().isBefore(Instant.now().minus(maxAge))) {
+            throw new AiException(AiException.Kind.CONFIG, "News older than " + maxAge.toHours() + " hours is not rated");
+        }
         boolean shared = !ratings.existsByNewsIdAndUserIdIsNull(newsId) && inFlight.add(newsId);
         try {
             ratings.deleteByUserIdAndNewsId(userId, newsId); // an explicit re-rate replaces the user's own older one

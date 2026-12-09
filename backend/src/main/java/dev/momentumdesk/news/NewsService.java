@@ -296,6 +296,8 @@ public class NewsService {
         List<String> symbols = d.symbols().stream().map(x -> x.strip().toUpperCase(Locale.ROOT))
                 .filter(x -> x.matches("[A-Z]{1,5}(\\.[A-Z])?")).distinct().toList();
         Instant published = d.published().isAfter(now) ? now : d.published();
+        // older than the maximum age (e.g. a feed's archive, a backlog after downtime): not stored, not rated
+        if (published.isBefore(now.minus(config.news().maxAge()))) return false;
         NewsItem n = new NewsItem(null, cut(a.name(), 64), a.id(), d.kind().name(), cut(d.title().strip(), 1000), url,
                 d.summary() == null ? null : cut(d.summary(), 2000), d.body(), NewsItem.joinSymbols(symbols), published, null);
         String key = Duplicates.applies(n.kind()) ? Duplicates.key(n.title()) : null;
@@ -327,8 +329,15 @@ public class NewsService {
         return s.length() > max ? s.substring(0, max - 1) + "…" : s;
     }
 
-    @Scheduled(cron = "0 15 3 * * *")
+    /**
+     * News older than the maximum age (app.news.max-age-hours, 72) is deleted, with its ratings, recordings and
+     * notification marks (ON DELETE CASCADE); checked every 15 minutes, the first time right after startup.
+     */
+    @Scheduled(initialDelay = "30s", fixedDelay = "15m")
     void purge() {
-        repo.deleteByPublishedAtLessThan(Instant.now().minus(AppConfig.days(config.news().retentionDays())));
+        Instant before = Instant.now().minus(config.news().maxAge());
+        int n = repo.deleteByPublishedAtLessThan(before);
+        latestBySymbol.values().removeIf(x -> x.publishedAt().isBefore(before));
+        if (n > 0) log.info("Deleted {} news items published before {}", n, before);
     }
 }
